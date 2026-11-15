@@ -414,6 +414,155 @@ volume'de (`splitapp_pgdata`) saklanıyor.
 
 **Alışkanlık:** Geliştirmeye başlamadan önce `docker compose up -d` çalıştır.
 
+### 3.3 Exception ve custom exception
+
+**Exception**, "işler planlandığı gibi gitmedi" sinyalidir. `throw` ile fırlatılır, fonksiyonları yukarı
+doğru terk ederek onu yakalayan (`catch` / handler) ilk yere kadar gider.
+
+**Custom exception**, belirli bir iş kuralı hatası için yazdığımız kendi sınıfımızdır (`common/ApiExceptions.kt`):
+
+```kotlin
+class EmailAlreadyExistsException :
+    RuntimeException("Email already exists")
+```
+
+Neden `throw RuntimeException("Email already exists")` değil?
+- **Tür = anlam**: Handler hatayı mesaj metnine bakarak değil, **sınıfına** bakarak tanır. Metni değiştirmek
+  hiçbir şeyi bozmaz.
+- **Doğru HTTP kodu**: Her tür kendi durum koduna eşlenebilir (bu 409). Genel `RuntimeException` için
+  "bu 409 mu, 400 mü, 500 mü?" bilinemez.
+- **Okunabilirlik**: Service kodunda `throw EmailAlreadyExistsException()` satırı ne olduğunu kendisi anlatır.
+
+**YAGNI (You Aren't Gonna Need It — "ona ihtiyacın olmayacak")**: İleride lazım olabilir diye
+`UserNotFoundException`, `InvalidPasswordException`... şimdiden yazılmadı. Kullanılmayan kod da okunur,
+bakımı yapılır ve yanlış tasarlanabilir. Her exception, onu fırlatacak kodla birlikte eklenir.
+
+### 3.4 Checked ve unchecked exception: `RuntimeException` farkı
+
+Java'da exception'lar ikiye ayrılır:
+
+| | Checked (`Exception`'dan türeyen) | Unchecked (`RuntimeException`'dan türeyen) |
+|---|---|---|
+| Derleyici zorlar mı? | Evet: ya `catch` edilmeli ya `throws` ile beyan edilmeli | Hayır |
+| Tipik anlam | Dış dünyadan gelen, beklenebilir sorun (dosya yok, ağ koptu) | Programın/iş kuralının ihlali |
+| Örnek | `IOException` | `IllegalArgumentException`, bizim `EmailAlreadyExistsException` |
+
+- **Kotlin'de checked exception yoktur**: Derleyici hiçbirini yakalamaya zorlamaz. Yine de Java/Spring
+  dünyasıyla uyum için iş hatalarını `RuntimeException`'dan türetmek gelenektir.
+- **Spring için önemli fark**: `@Transactional` varsayılan olarak yalnızca `RuntimeException` (ve `Error`)
+  fırlatılınca **rollback** yapar (bkz. 2.9). Checked exception'da yapmaz. Bizim exception'ımız Service
+  katmanında fırlatıldığında yarım kalmış veritabanı işi geri alınır.
+- (`Error` ayrı bir koldur: `OutOfMemoryError` gibi, uygulamanın genelde toparlanamayacağı durumlar. Yakalanmaz.)
+
+### 3.5 GlobalExceptionHandler: merkezi hata yönetimi
+
+Sorumluluk ayrımı:
+- **Exception** → *ne oldu* ("bu email zaten var"). HTTP'den haberi yoktur.
+- **`GlobalExceptionHandler`** → *HTTP'de nasıl görünür* (409 + `{"error": "..."}`).
+
+```kotlin
+@RestControllerAdvice                      // tüm controller'lar için ortak hata yakalayıcı (bean)
+class GlobalExceptionHandler {
+
+    @ExceptionHandler(EmailAlreadyExistsException::class)   // bu tür gelirse bu fonksiyon çalışır
+    fun handleEmailAlreadyExists(ex: EmailAlreadyExistsException): ResponseEntity<ErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.CONFLICT)                     // 409
+            .body(ErrorResponse(ex.message ?: "Email already exists"))
+}
+```
+
+- **`@RestControllerAdvice`** = `@ControllerAdvice` + `@ResponseBody`: Dönen nesne JSON'a çevrilir.
+- **`ResponseEntity`**: Cevabın tamamı (durum kodu + header'lar + gövde).
+- **409 Conflict**: İstek düzgün ama sunucudaki mevcut durumla çakışıyor.
+- **`ex.message ?: "..."`**: `Throwable.message` tipi `String?`. Bizim mesajımız hep dolu ama derleyici
+  bunu bilemez. `!!` null gelirse `NullPointerException` ile çökerdi; **Elvis operatörü (`?:`)** güvenli
+  bir yedek değer verir.
+
+**Neden merkezi?** Her controller'da `try { ... } catch (e: EmailAlreadyExistsException) { ... }` yazmak
+yerine kural tek yerde durur: tüm hatalar aynı formatta döner, bir değişiklik tek dosyada yapılır.
+
+**Testi (`GlobalExceptionHandlerTest`)**: Test için uygulamaya sahte endpoint eklemedik. Test dosyasının
+içinde exception fırlatan küçük bir `ThrowingController` var ve `MockMvcBuilders.standaloneSetup(...)
+.setControllerAdvice(GlobalExceptionHandler())` ile Spring uygulaması başlatılmadan yalnızca bu iki parça
+kuruluyor. Doğruladıklarımız: durum 409, `Content-Type` JSON, gövde **tam olarak**
+`{"error":"Email already exists"}` (`JsonCompareMode.STRICT`: fazladan alan da hata sayılır).
+- İlk denemede **404** geldi: `@RestController` yazmamıştık ve MockMvc işaretsiz sınıfı controller
+  saymadı. Ders: 404 = "bu adreste kimse yok"; önce endpoint'in gerçekten kayıtlı olup olmadığına bak.
+- Test sınıfının *içinde* tanımlanan sınıflar Spring Boot'un taramasına girmez; bu controller gerçek
+  uygulamaya ve `@SpringBootTest`'e karışmaz.
+
+### 3.6 Validation ve exception farkı
+
+İkisi sık karıştırılır ama farklı sorulara cevap verir:
+
+| | Validation (doğrulama) | İş kuralı exception'ı |
+|---|---|---|
+| Soru | "İstek **şekil olarak** doğru mu?" | "İstek doğru ama **sistemin durumuna** göre yapılabilir mi?" |
+| Örnek | Email formatı bozuk, isim boş, şifre çok kısa | Bu email zaten kayıtlı |
+| Veritabanı gerekir mi? | Hayır, sadece gelen veriye bakılır | Genelde evet |
+| Nerede | Controller girişinde (ileride Bean Validation: `@Valid`, `@Email`, `@NotBlank`) | Service katmanında |
+| Tipik HTTP kodu | 400 Bad Request | 409, 404, 403... |
+
+**Exception ise bir mekanizmadır**: hatayı bildirme yolu. Validation başarısız olunca da Spring bir
+exception fırlatır (`MethodArgumentNotValidException`); fark, *neyin* kontrol edildiğindedir. Bean Validation
+henüz projeye eklenmedi.
+
+### 3.7 Controller, Service, Repository sorumlulukları
+
+| Katman | Görevi | Yapmaz |
+|---|---|---|
+| **Controller** | HTTP'yi karşılar: isteği DTO'ya çevirir, Service'i çağırır, cevabı DTO olarak döner | İş kuralı yazmaz, veritabanıyla konuşmaz |
+| **Service** | İş kuralları ("email benzersiz olmalı"), transaction, hata durumunda exception fırlatır | HTTP bilmez (durum kodu, header yok) |
+| **Repository** | Veritabanı sorguları (`findByEmail`, `save`) | İş kararı vermez |
+| *(GlobalExceptionHandler)* | Exception'ı HTTP cevabına çevirir | İş kuralı içermez |
+
+Örnek akış (5. Aşama'da yazılacak kayıt işlemi):
+
+```
+Controller: POST /auth/register  → service.register(istek)
+Service:    repository.existsByEmail(email) ise → throw EmailAlreadyExistsException()
+Handler:    → 409 {"error":"Email already exists"}
+```
+
+Faydası: Her katman tek bir sebeple değişir ve ayrı test edilebilir. Örneğin Service, HTTP olmadan
+unit test ile denenir.
+
+### 3.8 UserResponse ve nullable id kararı
+
+Entity ve DTO farkı 3.1'de anlatıldı; `UserResponse` bunun ilk gerçek örneği (`user/UserResponse.kt`):
+
+```kotlin
+data class UserResponse(
+    val id: Long,
+    val name: String,
+    val email: String,
+)
+```
+
+- **Alanlar**: Sadece `id`, `name`, `email` (Ktor sürümüyle aynı sözleşme). `passwordHash` yok, böylece
+  JSON'a sızma ihtimali sıfır. `createdAt` şimdilik gerekmediği için yok (YAGNI).
+- **Konum**: `user/` paketi. Özelliğe göre paketleme kararıyla uyumlu (bkz. PROJECT_CONTEXT, 4. bölüm).
+  `ErrorResponse` herkesin kullandığı için `common/`'da duruyor.
+- **`id` tipi**: Entity'de `Long?`, DTO'da `Long`.
+  - Entity'de nullable, çünkü nesne oluşturulduğu an henüz veritabanında değildir (bkz. 2.3).
+  - DTO'da nullable değil, çünkü API'ye her zaman **kaydedilmiş** kullanıcı döner. Dışarıya
+    `"id": null` gitmesi anlamsızdır; istemci (Android) de her seferinde null kontrolü yapmak zorunda kalmaz.
+  - Sonuç: `User` → `UserResponse` dönüşümünde `Long?` → `Long` çevrilmesi gerekir. id'nin null olması
+    **beklenmeyen bir durum** (programlama hatası) olarak ele alınacak. Dönüşümün nasıl ve nerede yazılacağı
+    5. Aşama'da (register) tasarlanacak.
+
+**Mülakat notları**
+- Checked ve unchecked exception farkı nedir? Kotlin'de checked exception var mı?
+- `@Transactional` hangi exception'larda rollback yapar?
+- `@ControllerAdvice` / `@RestControllerAdvice` ne işe yarar? `@ExceptionHandler` nasıl çalışır?
+- Neden genel `RuntimeException` yerine custom exception kullanılır?
+- Validation hatası ile iş kuralı hatası arasındaki fark nedir? Hangi HTTP kodlarını dönersin? (400 / 409)
+- 400, 401, 403, 404, 409, 500 durum kodları ne anlama gelir?
+- Controller, Service ve Repository katmanlarının sorumlulukları nelerdir?
+- Entity neden doğrudan JSON olarak döndürülmez?
+- YAGNI nedir?
+
 ---
 
 ## Mülakat soruları özeti
@@ -434,3 +583,9 @@ Kısa tekrar listesi (detaylar ilgili bölümde):
 | API tasarımı | DTO nedir, entity neden doğrudan döndürülmez | 3.1 |
 | Kotlin | `data class` nedir, DTO'da neden kullanılır, entity'de neden kullanılmaz | 2.3, 3.1 |
 | Hata ayıklama | Stack trace nasıl okunur (`Caused by`) | 3.2 |
+| Hata yönetimi | Custom exception, checked vs unchecked, `@Transactional` rollback | 3.3–3.4 |
+| Hata yönetimi | `@RestControllerAdvice`, `@ExceptionHandler`, `ResponseEntity` | 3.5 |
+| API tasarımı | Validation vs iş kuralı hatası; HTTP durum kodları | 3.6 |
+| Mimari | Controller / Service / Repository sorumlulukları | 3.7 |
+| API tasarımı | DTO'da nullable olmayan id | 3.8 |
+| Prensip | YAGNI | 3.3 |

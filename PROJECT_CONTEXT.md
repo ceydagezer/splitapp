@@ -1,6 +1,6 @@
 # SplitApp — Proje Bağlamı
 
-> Son güncelleme: 3. Aşama başlangıcı (branch: `spring-boot-migration`)
+> Son güncelleme: 3. Aşama tamamlandı (branch: `spring-boot-migration`)
 >
 > Bu dosya projeye yeni bakan bir geliştiricinin sistemi hızlıca anlaması için yazıldı.
 > Sadece **kodda gerçekten var olan** şeyler "tamamlandı" olarak işaretlenir.
@@ -76,11 +76,14 @@ SplitApp/
         │   ├── kotlin/com/splitapp/
         │   │   ├── SplitAppApplication.kt   ← giriş noktası (@SpringBootApplication)
         │   │   ├── common/
-        │   │   │   └── ErrorResponse.kt     ← hata cevabı DTO'su {"error": "..."}
+        │   │   │   ├── ErrorResponse.kt          ← hata cevabı DTO'su {"error": "..."}
+        │   │   │   ├── ApiExceptions.kt          ← iş kuralı hataları (EmailAlreadyExistsException)
+        │   │   │   └── GlobalExceptionHandler.kt ← exception → HTTP cevabı (@RestControllerAdvice)
         │   │   ├── health/HealthController.kt
         │   │   └── user/
         │   │       ├── User.kt              ← @Entity (users tablosu)
-        │   │       └── UserRepository.kt    ← JpaRepository
+        │   │       ├── UserRepository.kt    ← JpaRepository
+        │   │       └── UserResponse.kt      ← API'ye dönen kullanıcı DTO'su (id, name, email)
         │   └── resources/
         │       ├── application.yml          ← ayarlar
         │       ├── logback.xml              ← log formatı
@@ -88,6 +91,7 @@ SplitApp/
         └── test/
             ├── kotlin/com/splitapp/
             │   ├── SplitAppApplicationTests.kt
+            │   ├── common/GlobalExceptionHandlerTest.kt
             │   ├── health/HealthControllerTest.kt
             │   └── user/UserRepositoryTest.kt
             └── resources/application-test.yml   ← testler splitapp_test DB'sini kullanır
@@ -117,7 +121,25 @@ HTTP isteği
 | Service | İş mantığı, transaction | — |
 | Repository | Veritabanı erişimi | `UserRepository` |
 | Entity | Tablo satırının Kotlin karşılığı | `User` |
-| DTO | API'ye giren/çıkan veri şekli | `ErrorResponse` (henüz hiçbir yerde kullanılmıyor; `GlobalExceptionHandler` ile bağlanacak) |
+| DTO | API'ye giren/çıkan veri şekli | `ErrorResponse` (`GlobalExceptionHandler` kullanıyor), `UserResponse` (henüz kullanılmıyor; 5. Aşama) |
+| Exception | Bir iş kuralının ihlalini temsil eder | `EmailAlreadyExistsException` |
+| Exception handler | Exception'ı HTTP cevabına çevirir | `GlobalExceptionHandler` |
+
+### Hata yönetimi akışı
+
+```
+Service: throw EmailAlreadyExistsException()   ← "ne oldu" (HTTP'den habersiz)
+  → Controller'dan yukarı çıkar (try/catch yok)
+  → GlobalExceptionHandler (@RestControllerAdvice)
+  → 409 Conflict + {"error": "Email already exists"}   ← "HTTP'de nasıl görünür"
+```
+
+| Exception | HTTP | Gövde |
+|---|---|---|
+| `EmailAlreadyExistsException` | 409 Conflict | `{"error":"Email already exists"}` |
+
+Yeni exception'lar ve handler'lar **ihtiyaç doğdukça** eklenir (YAGNI). Beklenmeyen hatalar için genel
+(`Exception`) handler henüz yok.
 
 Kurallar:
 - Entity'ler **asla** doğrudan JSON olarak dışarı gönderilmez (örn. `User` şifre hash'i içerir). Dışarıya DTO gider.
@@ -181,7 +203,7 @@ hata formatı `{"error": "..."}`), böylece ileride yazılacak Android uygulamas
 | 0 | Mevcut Ktor kodunu git ile güvenceye alma (commit, `ktor-final` etiketi, branch) | ✅ |
 | 1 | Spring Boot iskeleti, `/health`, ilk testler | ✅ |
 | 2 | Veritabanı katmanı: JPA, Flyway, `User`, `UserRepository`, repository testleri | ✅ |
-| 3 | Hata yönetimi (`{"error": ...}`) ve DTO'lar | 🔄 Devam ediyor — `ErrorResponse` ✅; exception sınıfları, `GlobalExceptionHandler`, testi, `UserResponse` ⏳ |
+| 3 | Hata yönetimi (`{"error": ...}`) ve DTO'lar: `ErrorResponse`, `EmailAlreadyExistsException`, `GlobalExceptionHandler` + testi, `UserResponse` | ✅ |
 | 4 | Spring Security + JWT (OAuth2 Resource Server) | ⏳ |
 | 5 | Kayıt, giriş, `/me` (Service + Controller + testler) | ⏳ |
 | 6 | Temizlik: uçtan uca kontrol, README'nin son hali → `main`'e birleştirme (README Spring Boot'a göre güncellendi ve `logback.xml`'deki Ktor'dan kalan Netty ayarı kaldırıldı) | ⏳ |
@@ -202,6 +224,13 @@ Sonrasında: gruplar, harcamalar, bakiye hesaplama, borç kapatma.
 | Bağımlılıkları aşama aşama ekleme | Her bağımlılığın neden gerektiği kullanıldığı anda görülür |
 | `libs.versions.toml` kaldırıldı | Sürümleri Spring Boot yönettiği için gereksizdi; tek dosyada sade yapı |
 | `.gitattributes` ile `gradlew` için LF | Windows'ta satır sonları değişirse `./gradlew` betiği bozulur |
+| Genel `RuntimeException` yerine custom exception | Hatanın türü sınıf adından anlaşılır; handler türüne göre doğru HTTP kodunu seçer |
+| Sadece gereken exception'lar (YAGNI) | Şimdilik yalnızca `EmailAlreadyExistsException`; diğerleri kullanılacakları aşamada eklenir |
+| Exception "ne oldu"yu, `GlobalExceptionHandler` "HTTP'de nasıl görünür"ü belirler | Service HTTP'den habersiz kalır; controller'larda tekrar eden `try/catch` olmaz |
+| Handler'da `ex.message ?: "Email already exists"` (`!!` yok) | `Throwable.message` tipi `String?`; `!!` null gelirse uygulamayı çökertir, Elvis güvenli yedek verir |
+| `UserResponse`: sadece `id`, `name`, `email` | `passwordHash` asla dışarı çıkmaz; `createdAt` şimdilik gerekmiyor. Ktor sözleşmesiyle aynı |
+| Entity'de `id: Long?`, `UserResponse`'ta `id: Long` | API'ye her zaman kaydedilmiş kullanıcı döner; id'nin null olması beklenmeyen bir durumdur. Entity → DTO dönüşümü 5. Aşama'da (register) tasarlanacak |
+| `GlobalExceptionHandlerTest`: standalone MockMvc + test içi controller | Test için production endpoint'i eklenmez; Spring context ve veritabanı gerekmez |
 
 ## 11. Çalıştırma
 
