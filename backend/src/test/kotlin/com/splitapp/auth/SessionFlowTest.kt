@@ -49,7 +49,7 @@ class SessionFlowTest(
         }
 
     private fun register(email: String, password: String = "password123"): Map<*, *> {
-        val response = post("/auth/register", """{"name":"Ceyda","email":"$email","password":"$password"}""")
+        val response = post("/auth/register", """{"name":"Ceyda","email":"$email","password":"$password","acceptTerms":true}""")
             .andExpect { status { isCreated() } }
             .andReturn().response.contentAsString
         return json.readValue(response, Map::class.java)

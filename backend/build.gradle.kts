@@ -31,6 +31,8 @@ dependencies {
     // The OAuth2 resource server part reads "Authorization: Bearer <JWT>" headers and verifies the token.
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    // Sending emails over SMTP (verification and password reset links)
+    implementation("org.springframework.boot:spring-boot-starter-mail")
 
     // Database: JPA/Hibernate (objects <-> tables), Flyway (runs our SQL migrations), PostgreSQL driver
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

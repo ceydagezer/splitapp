@@ -50,7 +50,10 @@ class SecurityConfig(private val jwtProperties: JwtProperties) {
                 authorize(HttpMethod.POST, "/auth/logout", permitAll)
                 authorize(HttpMethod.POST, "/auth/verify-email", permitAll)
                 authorize(HttpMethod.POST, "/auth/password-reset/**", permitAll)
-                authorize("/account-deletion", permitAll)
+                // Web pages opened from email links (they only call the public endpoints above).
+                authorize(HttpMethod.GET, "/verify-email", permitAll)
+                authorize(HttpMethod.GET, "/reset-password", permitAll)
+                authorize(HttpMethod.GET, "/account-deletion", permitAll)
                 authorize("/error", permitAll)
                 // Default: deny unless signed in. New endpoints are protected unless we open them on purpose.
                 authorize(anyRequest, authenticated)

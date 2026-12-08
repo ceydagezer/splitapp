@@ -1,6 +1,6 @@
 package com.splitapp.auth.session
 
-import com.splitapp.common.InvalidRefreshTokenException
+import com.splitapp.common.SessionExpiredException
 import com.splitapp.common.SecureTokens
 import com.splitapp.security.TokenIssuer
 import com.splitapp.security.JwtProperties
@@ -32,18 +32,18 @@ class SessionService(
     // Returns the user id and a fresh pair of tokens.
     // noRollbackFor: when we detect reuse we revoke the family and then throw. Without this, the
     // exception would roll the transaction back and undo the revocation we just made.
-    @Transactional(noRollbackFor = [InvalidRefreshTokenException::class])
+    @Transactional(noRollbackFor = [SessionExpiredException::class])
     fun refresh(rawRefreshToken: String): Pair<Long, SessionTokens> {
         val now = clock.instant()
         val token = refreshTokenRepository.findByTokenHash(SecureTokens.sha256(rawRefreshToken))
-            ?: throw InvalidRefreshTokenException()
+            ?: throw SessionExpiredException()
 
         if (token.revokedAt != null) {
             // A token that was already used came back: someone has a copy. Sign that device out completely.
             refreshTokenRepository.revokeFamily(token.familyId, now)
-            throw InvalidRefreshTokenException()
+            throw SessionExpiredException()
         }
-        if (!token.expiresAt.isAfter(now)) throw InvalidRefreshTokenException()
+        if (!token.expiresAt.isAfter(now)) throw SessionExpiredException()
 
         token.revokedAt = now
         return token.userId to issue(token.userId, token.familyId)

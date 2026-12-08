@@ -38,7 +38,7 @@ class AuthControllerTest(
         }
 
     private fun body(name: String = "Ceyda", email: String = "ceyda@example.com", password: String = "password123") =
-        """{"name": "$name", "email": "$email", "password": "$password"}"""
+        """{"name": "$name", "email": "$email", "password": "$password", "acceptTerms": true}"""
 
     private fun ResultActionsDsl.andExpectError(status: Int, message: String) = andExpect {
         status { isEqualTo(status) }
@@ -56,12 +56,13 @@ class AuthControllerTest(
             jsonPath("$.user.id") { isNumber() }
             jsonPath("$.user.name") { value("Ceyda") }
             jsonPath("$.user.email") { value("ceyda@example.com") }
-            // Exactly these three user fields: no passwordHash, no password, no createdAt
-            jsonPath("$.user.length()") { value(3) }
+            jsonPath("$.user.passwordHash") { doesNotExist() }
+            jsonPath("$.user.emailVerified") { value(false) }
         }.andReturn().response.contentAsString
 
         val user = assertNotNull(userRepository.findByEmail("ceyda@example.com"))
-        assertTrue("passwordHash" !in response && "password123" !in response && user.passwordHash !in response)
+        val hash = assertNotNull(user.passwordHash)
+        assertTrue("passwordHash" !in response && "password123" !in response && hash !in response)
     }
 
     @Test
@@ -69,8 +70,9 @@ class AuthControllerTest(
         register(body(password = "password123")).andExpect { status { isCreated() } }
 
         val user = assertNotNull(userRepository.findByEmail("ceyda@example.com"))
-        assertNotEquals("password123", user.passwordHash)
-        assertTrue(user.passwordHash.startsWith("\$2a\$12\$"), "hash was ${user.passwordHash}")
+        val hash = assertNotNull(user.passwordHash)
+        assertNotEquals("password123", hash)
+        assertTrue(hash.startsWith("\$2a\$12\$"), "hash was $hash")
         assertTrue(passwordEncoder.matches("password123", user.passwordHash))
         assertTrue(!passwordEncoder.matches("wrong-password", user.passwordHash))
     }
@@ -132,6 +134,20 @@ class AuthControllerTest(
     @Test
     fun `several invalid fields report the name error first`() {
         register(body(name = "", email = "bad", password = "short")).andExpectError(400, "Name must be 1-100 characters")
+    }
+
+    @Test
+    fun `registration without accepting the terms returns 400`() {
+        register("""{"name": "Ceyda", "email": "ceyda@example.com", "password": "password123"}""")
+            .andExpectError(400, "You must accept the terms of use")
+        register("""{"name": "Ceyda", "email": "ceyda@example.com", "password": "password123", "acceptTerms": false}""")
+            .andExpectError(400, "You must accept the terms of use")
+    }
+
+    @Test
+    fun `accepting the terms is recorded`() {
+        register(body()).andExpect { status { isCreated() } }
+        assertNotNull(assertNotNull(userRepository.findByEmail("ceyda@example.com")).termsAcceptedAt)
     }
 
     @Test

@@ -14,7 +14,7 @@ class EmailAlreadyExistsException :
 class InvalidCredentialsException :
     ApiException(HttpStatus.UNAUTHORIZED, "Email or password is incorrect")
 
-class InvalidRefreshTokenException :
+class SessionExpiredException :
     ApiException(HttpStatus.UNAUTHORIZED, "Session expired, please sign in again")
 
 class TooManyAttemptsException :
@@ -25,6 +25,12 @@ class NotFoundException(message: String) :
 
 class ForbiddenException(message: String) :
     ApiException(HttpStatus.FORBIDDEN, message)
+
+class UnauthorizedException(message: String) :
+    ApiException(HttpStatus.UNAUTHORIZED, message)
+
+class ServiceUnavailableException(message: String) :
+    ApiException(HttpStatus.SERVICE_UNAVAILABLE, message)
 
 class BadRequestException(message: String) :
     ApiException(HttpStatus.BAD_REQUEST, message)

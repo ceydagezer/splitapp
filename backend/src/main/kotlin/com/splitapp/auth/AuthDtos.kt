@@ -18,6 +18,13 @@ class LoginRequest(email: String, password: String) {
     }
 }
 
+// Body of POST /auth/google. acceptTerms is only needed when this creates a new account.
+class GoogleSignInRequest(
+    @NotBlank(message = "Google token is required")
+    val idToken: String,
+    val acceptTerms: Boolean = false,
+)
+
 // Body of POST /auth/refresh and POST /auth/logout.
 class RefreshRequest(
     @NotBlank(message = "Refresh token is required")

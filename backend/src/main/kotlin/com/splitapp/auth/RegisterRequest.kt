@@ -1,7 +1,9 @@
 package com.splitapp.auth
 
 import com.splitapp.common.MaxUtf8Bytes
+import com.splitapp.common.PasswordRules
 import jakarta.validation.GroupSequence
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -20,9 +22,10 @@ import jakarta.validation.constraints.Size
     RegisterRequest.NameChecks::class,
     RegisterRequest.EmailChecks::class,
     RegisterRequest.PasswordChecks::class,
+    RegisterRequest.TermsChecks::class,
     RegisterRequest::class,
 )
-class RegisterRequest(name: String, email: String, password: String) {
+class RegisterRequest(name: String, email: String, password: String, acceptTerms: Boolean = false) {
 
     @NotBlank(message = NAME_MESSAGE, groups = [NameChecks::class])
     @Size(max = 100, message = NAME_MESSAGE, groups = [NameChecks::class])
@@ -33,13 +36,19 @@ class RegisterRequest(name: String, email: String, password: String) {
     @Size(max = 255, message = EMAIL_MESSAGE, groups = [EmailChecks::class])
     val email: String = email.trim().lowercase()
 
-    @Size(min = 8, message = "Password must be at least 8 characters", groups = [PasswordChecks::class])
-    @MaxUtf8Bytes(max = 72, message = "Password must be at most 72 bytes", groups = [PasswordChecks::class])
+    @Size(min = PasswordRules.MIN_CHARS, message = PasswordRules.TOO_SHORT, groups = [PasswordChecks::class])
+    @MaxUtf8Bytes(max = PasswordRules.MAX_UTF8_BYTES, message = PasswordRules.TOO_LONG, groups = [PasswordChecks::class])
     val password: String = password
+
+    // Google Play's user-generated content policy: users accept the terms before they can create content.
+    // Missing in the JSON = false = rejected.
+    @AssertTrue(message = "You must accept the terms of use", groups = [TermsChecks::class])
+    val acceptTerms: Boolean = acceptTerms
 
     interface NameChecks
     interface EmailChecks
     interface PasswordChecks
+    interface TermsChecks
 
     private companion object {
         const val NAME_MESSAGE = "Name must be 1-100 characters"

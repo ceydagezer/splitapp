@@ -25,7 +25,7 @@ class RegisterRequestValidationTest {
         name: String = "Ceyda",
         email: String = "ceyda@example.com",
         password: String = "password123",
-    ) = RegisterRequest(name, email, password)
+    ) = RegisterRequest(name, email, password, acceptTerms = true)
 
     @Test
     fun `valid request has no errors`() {

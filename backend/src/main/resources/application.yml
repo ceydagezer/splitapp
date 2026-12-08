@@ -12,6 +12,16 @@ spring:
     username: ${DATABASE_USER:splitapp}
     password: ${DATABASE_PASSWORD:splitapp_dev_password}
 
+  # SMTP server for real emails. Without MAIL_HOST, emails are only written to the log (development).
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
   jpa:
     hibernate:
       # Flyway owns the schema (src/main/resources/db/migration). Hibernate must never change
@@ -25,6 +35,11 @@ server:
   port: ${PORT:8080}
 
 splitapp:
+  # Base address used in email links (https://api.example.com on a real server).
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+  mail-from: ${MAIL_FROM:SplitApp <no-reply@splitapp.local>}
+  # Comma-separated OAuth client ids from Google Cloud Console. Empty = Google sign-in disabled (503).
+  google-client-ids: ${GOOGLE_CLIENT_IDS:}
   jwt:
     # Base64 key of at least 32 bytes, e.g. generated with: openssl rand -base64 32
     # Set JWT_SECRET on every real server. Left empty, a random key is used (local development only).
