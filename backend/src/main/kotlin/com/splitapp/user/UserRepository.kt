@@ -19,5 +19,7 @@ interface UserRepository : JpaRepository<User, Long> {
 
     fun existsByUsername(username: String): Boolean
 
+    fun findByUsername(username: String): User?
+
     fun findByGoogleSubject(googleSubject: String): User?
 }

@@ -1,0 +1,50 @@
+package com.splitapp.group
+
+import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Query
+import java.time.Instant
+
+interface GroupRepository : JpaRepository<Group, Long>
+
+interface GroupMemberRepository : JpaRepository<GroupMember, Long> {
+
+    fun findByGroupIdAndUserId(groupId: Long, userId: Long): GroupMember?
+
+    fun findByGroupIdAndStatusOrderByJoinedAt(groupId: Long, status: MemberStatus): List<GroupMember>
+
+    fun findByGroupIdOrderByJoinedAt(groupId: Long): List<GroupMember>
+
+    fun findByUserIdAndStatus(userId: Long, status: MemberStatus): List<GroupMember>
+
+    fun countByGroupIdAndStatus(groupId: Long, status: MemberStatus): Long
+
+    fun countByUserIdAndStatus(userId: Long, status: MemberStatus): Long
+
+    // Locks the group's membership rows, so two simultaneous changes (e.g. two admins removing the
+    // last other admin, or two joins hitting the member limit) are applied one after the other.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from GroupMember m where m.groupId = :groupId")
+    fun lockAllForGroup(groupId: Long): List<GroupMember>
+}
+
+interface GroupInviteRepository : JpaRepository<GroupInvite, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    fun findByCode(code: String): GroupInvite?
+
+    fun existsByCode(code: String): Boolean
+
+    @Query(
+        "select i from GroupInvite i where i.groupId = :groupId and i.inviteeUserId is null " +
+            "and i.revokedAt is null and i.expiresAt > :now and i.useCount < i.maxUses order by i.createdAt desc",
+    )
+    fun findUsableLinks(groupId: Long, now: Instant): List<GroupInvite>
+
+    @Query(
+        "select i from GroupInvite i where i.inviteeUserId = :userId " +
+            "and i.revokedAt is null and i.expiresAt > :now and i.useCount < i.maxUses order by i.createdAt desc",
+    )
+    fun findPendingForUser(userId: Long, now: Instant): List<GroupInvite>
+}
