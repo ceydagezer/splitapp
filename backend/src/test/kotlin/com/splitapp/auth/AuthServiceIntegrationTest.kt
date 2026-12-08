@@ -3,7 +3,6 @@ package com.splitapp.auth
 import com.splitapp.common.EmailAlreadyExistsException
 import com.splitapp.user.User
 import com.splitapp.user.UserRepository
-import com.splitapp.user.UserResponse
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -74,7 +73,7 @@ class AuthServiceIntegrationTest(@Autowired private val authService: AuthService
 
         try {
             val results = (1..threads).map { i ->
-                pool.submit<Result<UserResponse>> {
+                pool.submit<Result<AuthResponse>> {
                     ready.countDown()
                     start.await()   // all threads wait here, then call register at the same moment
                     runCatching { authService.register(RegisterRequest("User $i", "same@example.com", "password123")) }

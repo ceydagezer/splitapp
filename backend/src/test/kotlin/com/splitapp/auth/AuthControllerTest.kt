@@ -46,17 +46,22 @@ class AuthControllerTest(
     }
 
     @Test
-    fun `successful registration returns 201 with id, name and email only`() {
-        register(body()).andExpect {
+    fun `successful registration returns 201 with tokens and the user without secrets`() {
+        val response = register(body()).andExpect {
             status { isCreated() }
-            jsonPath("$.id") { isNumber() }
-            jsonPath("$.name") { value("Ceyda") }
-            jsonPath("$.email") { value("ceyda@example.com") }
-            // Exactly these three fields: no passwordHash, no password, no createdAt
-            jsonPath("$.length()") { value(3) }
-            jsonPath("$.passwordHash") { doesNotExist() }
-            jsonPath("$.password") { doesNotExist() }
-        }
+            jsonPath("$.accessToken") { isString() }
+            jsonPath("$.refreshToken") { isString() }
+            jsonPath("$.tokenType") { value("Bearer") }
+            jsonPath("$.expiresIn") { value(900) }
+            jsonPath("$.user.id") { isNumber() }
+            jsonPath("$.user.name") { value("Ceyda") }
+            jsonPath("$.user.email") { value("ceyda@example.com") }
+            // Exactly these three user fields: no passwordHash, no password, no createdAt
+            jsonPath("$.user.length()") { value(3) }
+        }.andReturn().response.contentAsString
+
+        val user = assertNotNull(userRepository.findByEmail("ceyda@example.com"))
+        assertTrue("passwordHash" !in response && "password123" !in response && user.passwordHash !in response)
     }
 
     @Test
@@ -74,8 +79,8 @@ class AuthControllerTest(
     fun `name and email are normalized before saving`() {
         register(body(name = "  Ceyda  ", email = "  Ceyda@Example.COM ")).andExpect {
             status { isCreated() }
-            jsonPath("$.name") { value("Ceyda") }
-            jsonPath("$.email") { value("ceyda@example.com") }
+            jsonPath("$.user.name") { value("Ceyda") }
+            jsonPath("$.user.email") { value("ceyda@example.com") }
         }
         assertNotNull(userRepository.findByEmail("ceyda@example.com"))
     }

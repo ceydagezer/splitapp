@@ -27,9 +27,10 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     // Bean Validation (@NotBlank, @Email, @Size...) for request DTOs, checked with @Valid
     implementation("org.springframework.boot:spring-boot-starter-validation")
-    // Only the password hashing part of Spring Security (BCryptPasswordEncoder).
-    // No security filters: endpoints are not locked. The full starter comes with JWT in stage 6.
-    implementation("org.springframework.security:spring-security-crypto")
+    // Spring Security: every request passes through a filter chain that decides who may call what.
+    // The OAuth2 resource server part reads "Authorization: Bearer <JWT>" headers and verifies the token.
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 
     // Database: JPA/Hibernate (objects <-> tables), Flyway (runs our SQL migrations), PostgreSQL driver
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -40,6 +41,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
     testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
