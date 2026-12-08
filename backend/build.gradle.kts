@@ -25,6 +25,11 @@ dependencies {
     // Teaches the JSON library (Jackson) about Kotlin data classes, default values and nullability
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    // Bean Validation (@NotBlank, @Email, @Size...) for request DTOs, checked with @Valid
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    // Only the password hashing part of Spring Security (BCryptPasswordEncoder).
+    // No security filters: endpoints are not locked. The full starter comes with JWT in stage 6.
+    implementation("org.springframework.security:spring-security-crypto")
 
     // Database: JPA/Hibernate (objects <-> tables), Flyway (runs our SQL migrations), PostgreSQL driver
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

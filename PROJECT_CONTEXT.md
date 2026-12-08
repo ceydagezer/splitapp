@@ -1,6 +1,6 @@
 # SplitApp — Proje Bağlamı
 
-> Son güncelleme: 3. Aşama tamamlandı (branch: `spring-boot-migration`)
+> Son güncelleme: 4. Aşama (Register) tamamlandı (branch: `spring-boot-migration`)
 >
 > Bu dosya projeye yeni bakan bir geliştiricinin sistemi hızlıca anlaması için yazıldı.
 > Sadece **kodda gerçekten var olan** şeyler "tamamlandı" olarak işaretlenir.
@@ -108,9 +108,9 @@ Katmanlı mimari kullanılıyor. Bir isteğin yolu:
 
 ```
 HTTP isteği
-  → [Security filtresi]   JWT kontrolü                (4. Aşama'da eklenecek)
+  → [Security filtresi]   JWT kontrolü                (6. Aşama'da eklenecek)
   → Controller            HTTP'yi karşılar, JSON ↔ DTO
-  → Service               iş kuralları                (5. Aşama'da eklenecek)
+  → Service               iş kuralları                (4. Aşama'da eklenecek)
   → Repository            veritabanı sorguları
   → Entity ↔ PostgreSQL
 ```
@@ -121,7 +121,7 @@ HTTP isteği
 | Service | İş mantığı, transaction | — |
 | Repository | Veritabanı erişimi | `UserRepository` |
 | Entity | Tablo satırının Kotlin karşılığı | `User` |
-| DTO | API'ye giren/çıkan veri şekli | `ErrorResponse` (`GlobalExceptionHandler` kullanıyor), `UserResponse` (henüz kullanılmıyor; 5. Aşama) |
+| DTO | API'ye giren/çıkan veri şekli | `ErrorResponse` (`GlobalExceptionHandler` kullanıyor), `UserResponse` (henüz kullanılmıyor; 4. Aşama) |
 | Exception | Bir iş kuralının ihlalini temsil eder | `EmailAlreadyExistsException` |
 | Exception handler | Exception'ı HTTP cevabına çevirir | `GlobalExceptionHandler` |
 
@@ -189,9 +189,9 @@ Testler `@ActiveProfiles("test")` ile `application-test.yml` dosyasını da yük
 | Metot | Yol | Auth | Spring Boot'ta durum |
 |---|---|---|---|
 | GET | `/health` | Hayır | ✅ Çalışıyor → `{"status":"ok"}` |
-| POST | `/auth/register` | Hayır | ⏳ Henüz yok (Ktor'da vardı, 5. Aşama) |
+| POST | `/auth/register` | Hayır | ✅ 201 + `UserResponse`; 400 geçersiz veri; 409 e-posta kullanımda |
 | POST | `/auth/login` | Hayır | ⏳ Henüz yok (Ktor'da vardı, 5. Aşama) |
-| GET | `/me` | Evet (JWT) | ⏳ Henüz yok (Ktor'da vardı, 5. Aşama) |
+| GET | `/me` | Evet (JWT) | ⏳ Henüz yok (Ktor'da vardı, 6. Aşama) |
 
 Ktor sürümündeki API sözleşmesi Spring Boot'ta **aynen korunacak** (yollar, JSON alanları, durum kodları,
 hata formatı `{"error": "..."}`), böylece ileride yazılacak Android uygulaması etkilenmez.
@@ -204,9 +204,15 @@ hata formatı `{"error": "..."}`), böylece ileride yazılacak Android uygulamas
 | 1 | Spring Boot iskeleti, `/health`, ilk testler | ✅ |
 | 2 | Veritabanı katmanı: JPA, Flyway, `User`, `UserRepository`, repository testleri | ✅ |
 | 3 | Hata yönetimi (`{"error": ...}`) ve DTO'lar: `ErrorResponse`, `EmailAlreadyExistsException`, `GlobalExceptionHandler` + testi, `UserResponse` | ✅ |
-| 4 | Spring Security + JWT (OAuth2 Resource Server) | ⏳ |
-| 5 | Kayıt, giriş, `/me` (Service + Controller + testler) | ⏳ |
-| 6 | Temizlik: uçtan uca kontrol, README'nin son hali → `main`'e birleştirme (README Spring Boot'a göre güncellendi ve `logback.xml`'deki Ktor'dan kalan Netty ayarı kaldırıldı) | ⏳ |
+| 4 | Register: `POST /auth/register` (`AuthController`, `RegisterRequest` + Bean Validation, `AuthService`, BCrypt, testler) | ✅ |
+| 5 | Login: `POST /auth/login` | ⏳ |
+| 6 | Spring Security + JWT (OAuth2 Resource Server) ve `GET /me` | ⏳ |
+| 7 | Temizlik: uçtan uca kontrol, README'nin son hali → `main`'e birleştirme için PR (README Spring Boot'a göre güncellendi ve `logback.xml`'deki Ktor'dan kalan Netty ayarı kaldırıldı) | ⏳ |
+
+**Spring Security notu:** JWT tabanlı kimlik doğrulama (token üretme/doğrulama, korumalı endpoint'ler, `/me`)
+6. Aşama'nın hedefidir. Ancak Register ve Login için gereken Spring Security bileşenleri (örn. şifre
+hash'leme için BCrypt `PasswordEncoder`) **4. ve 5. Aşama'da daha erken** kullanılabilir. Hangi bileşenin
+hangi aşamada ekleneceği o aşamanın tasarımında birlikte kararlaştırılır.
 
 Sonrasında: gruplar, harcamalar, bakiye hesaplama, borç kapatma.
 
@@ -229,7 +235,7 @@ Sonrasında: gruplar, harcamalar, bakiye hesaplama, borç kapatma.
 | Exception "ne oldu"yu, `GlobalExceptionHandler` "HTTP'de nasıl görünür"ü belirler | Service HTTP'den habersiz kalır; controller'larda tekrar eden `try/catch` olmaz |
 | Handler'da `ex.message ?: "Email already exists"` (`!!` yok) | `Throwable.message` tipi `String?`; `!!` null gelirse uygulamayı çökertir, Elvis güvenli yedek verir |
 | `UserResponse`: sadece `id`, `name`, `email` | `passwordHash` asla dışarı çıkmaz; `createdAt` şimdilik gerekmiyor. Ktor sözleşmesiyle aynı |
-| Entity'de `id: Long?`, `UserResponse`'ta `id: Long` | API'ye her zaman kaydedilmiş kullanıcı döner; id'nin null olması beklenmeyen bir durumdur. Entity → DTO dönüşümü 5. Aşama'da (register) tasarlanacak |
+| Entity'de `id: Long?`, `UserResponse`'ta `id: Long` | API'ye her zaman kaydedilmiş kullanıcı döner; id'nin null olması beklenmeyen bir durumdur. Entity → DTO dönüşümü 4. Aşama'da (register) tasarlanacak |
 | `GlobalExceptionHandlerTest`: standalone MockMvc + test içi controller | Test için production endpoint'i eklenmez; Spring context ve veritabanı gerekmez |
 
 ## 11. Çalıştırma

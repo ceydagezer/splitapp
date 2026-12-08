@@ -336,9 +336,9 @@ class UserRepositoryTest(@Autowired private val userRepository: UserRepository)
 ### 2.10 Test piramidi (bizdeki karşılığı)
 
 ```
-        /  Uçtan uca  \        → az sayıda, yavaş (6. Aşama: Postman senaryosu)
+        /  Uçtan uca  \        → az sayıda, yavaş (7. Aşama: uçtan uca kontrol)
        / Entegrasyon   \       → @SpringBootTest, @DataJpaTest, @WebMvcTest
-      /   Unit test     \      → çok sayıda, hızlı (5. Aşama: Service testleri)
+      /   Unit test     \      → çok sayıda, hızlı (4. Aşama: RegisterRequestValidationTest)
 ```
 
 **Mülakat notları**
@@ -517,7 +517,7 @@ henüz projeye eklenmedi.
 | **Repository** | Veritabanı sorguları (`findByEmail`, `save`) | İş kararı vermez |
 | *(GlobalExceptionHandler)* | Exception'ı HTTP cevabına çevirir | İş kuralı içermez |
 
-Örnek akış (5. Aşama'da yazılacak kayıt işlemi):
+Örnek akış (4. Aşama'da yazılan kayıt işlemi):
 
 ```
 Controller: POST /auth/register  → service.register(istek)
@@ -550,7 +550,7 @@ data class UserResponse(
     `"id": null` gitmesi anlamsızdır; istemci (Android) de her seferinde null kontrolü yapmak zorunda kalmaz.
   - Sonuç: `User` → `UserResponse` dönüşümünde `Long?` → `Long` çevrilmesi gerekir. id'nin null olması
     **beklenmeyen bir durum** (programlama hatası) olarak ele alınacak. Dönüşümün nasıl ve nerede yazılacağı
-    5. Aşama'da (register) tasarlanacak.
+    4. Aşama'da (register) AuthService içinde checkNotNull ile yapıldı.
 
 **Mülakat notları**
 - Checked ve unchecked exception farkı nedir? Kotlin'de checked exception var mı?
