@@ -16,6 +16,7 @@ class GroupService(
     private val memberRepository: GroupMemberRepository,
     private val userRepository: UserRepository,
     private val access: GroupAccess,
+    private val exitChecks: List<MembershipExitCheck>,
     private val clock: Clock,
 ) {
 
@@ -85,7 +86,7 @@ class GroupService(
     @Transactional
     fun delete(groupId: Long, userId: Long) {
         access.requireOwner(groupId, userId)
-        // Members, invites (and later expenses, tasks...) go with it through ON DELETE CASCADE.
+        // Members, invites, expenses and payments go with it through ON DELETE CASCADE.
         groupRepository.deleteById(groupId)
     }
 
@@ -120,6 +121,7 @@ class GroupService(
             return
         }
         if (me.role == GroupRole.OWNER) throw ConflictException("Transfer ownership to another member before leaving")
+        exitChecks.forEach { it.checkCanLeave(me) }
         deactivate(me, MemberStatus.LEFT)
     }
 

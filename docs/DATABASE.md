@@ -9,6 +9,7 @@ Hibernate sadece kontrol eder (`ddl-auto: validate`). Uygulanmış bir migration
 | `V2__create_refresh_tokens.sql` | `refresh_tokens` |
 | `V3__user_profile_and_account_tokens.sql` | `users`'a profil/tercih sütunları, `account_tokens` |
 | `V4__create_groups.sql` | `groups`, `group_members`, `group_invites` |
+| `V5__create_expenses_and_settlements.sql` | `expenses`, `expense_parts`, `settlements` |
 
 ## İlişkiler
 
@@ -19,7 +20,16 @@ users 1──* group_members         (ON DELETE SET NULL → "Silinmiş kullanı
 groups 1──* group_members        (ON DELETE CASCADE)
 groups 1──* group_invites        (ON DELETE CASCADE)
 users 1──* group_invites.created_by (SET NULL) / invitee_user_id (CASCADE)
+groups 1──* expenses             (ON DELETE CASCADE)
+expenses 1──* expense_parts      (ON DELETE CASCADE)
+group_members 1──* expense_parts / settlements (from, to) / expenses.created_by_member
+groups 1──* settlements          (ON DELETE CASCADE)
 ```
+
+Para tutan sütunlar ve kişiye işaret eden sütunlar hakkında iki kural:
+- **Para her zaman `BIGINT` kuruş:** 125,50 TL = `12550`. Ondalıklı sayı (float/double) hiç kullanılmaz.
+- **Para kayıtları kişiye `group_members.id` ile bağlanır, `users.id` ile değil.** Üyelik satırı gruptan ayrılınca
+  ve hesap silinince de kaldığı için eski harcamalar doğru kişiyi göstermeye devam eder.
 
 ## users
 | Sütun | Tip | Not |
@@ -52,7 +62,7 @@ Sütunlar: `user_id`, `purpose`, `token_hash` (UNIQUE), `expires_at`, `used_at`,
 `currency` (ISO 4217, varsayılan TRY), `members_can_invite`, `created_at`.
 
 ## group_members
-Grup bitene kadar **silinmez** (ileride harcamalar üyeye bağlanacak).
+Grup bitene kadar **silinmez**, çünkü harcamalar ve ödemeler bu satıra bağlı.
 `group_id`, `user_id` (NULL = hesabı silinmiş), `role` (OWNER/ADMIN/MEMBER), `status` (ACTIVE/LEFT/REMOVED),
 `joined_at`, `left_at`. Kısıtlar: `UNIQUE (group_id, user_id)`; kısmi benzersiz indeks ile
 **grup başına en fazla bir aktif OWNER** (veritabanı seviyesinde garanti).
@@ -61,6 +71,26 @@ Grup bitene kadar **silinmez** (ileride harcamalar üyeye bağlanacak).
 `code` (10 karakter, UNIQUE), `created_by`, `invitee_user_id` (NULL = paylaşılabilir kod; dolu = kişiye özel davet),
 `expires_at`, `max_uses`, `use_count` (CHECK 0 ≤ use_count ≤ max_uses), `revoked_at`, `created_at`.
 
+## expenses
+Bir harcama. `group_id`, `description` (≤100), `amount` (BIGINT kuruş, CHECK > 0), `currency` (oluşturulurken
+gruptan kopyalanır), `category` (RENT, UTILITIES, GROCERIES, FOOD, TRANSPORT, HOUSEHOLD, ENTERTAINMENT, HEALTH,
+OTHER), `split_type` (EQUAL, EXACT, PERCENTAGE, SHARES), `spent_on` (DATE, harcamanın yapıldığı gün), `note` (≤500),
+`created_by_member`, `created_at`, `updated_at`. İndeks: `(group_id, spent_on DESC, id DESC)` (liste sırası).
+
+## expense_parts
+Bir harcamadaki **kişi başına bir satır**: `expense_id`, `member_id`, `paid` (bu kişinin ödediği), `owed` (bu
+kişinin payı), `split_value` (kullanıcının girdiği değer: yüzde için baz puan, pay sayısı, tutar veya EQUAL için 1;
+NULL = kişi sadece ödedi, bölüşüme dahil değil). Bir satır hem ödeyen hem pay sahibi olabilir.
+Kurallar: `paid ≥ 0`, `owed ≥ 0`, `UNIQUE (expense_id, member_id)`. Σpaid = Σowed = `expenses.amount` kuralını
+`ExpenseService` kaydetmeden önce kontrol eder.
+
+## settlements
+İki üye arasındaki ödeme ("Ali, Ayşe'ye 150 TL ödedi"). `group_id`, `from_member`, `to_member`, `amount` (CHECK > 0),
+`currency`, `paid_on`, `note` (≤200), `created_by_member`, `created_at`. CHECK: `from_member <> to_member`.
+
+**Bakiye tablosu yok.** Her üyenin bakiyesi istek anında hesaplanır:
+`net = Σpaid − Σowed + Σgönderilen − Σalınan` (üç `SUM ... GROUP BY` sorgusu).
+
 ## Planlanan (henüz yok)
-Harcamalar ve paylar, ödemeler/borç kapatma, faturalar, görevler, alışveriş listesi ve envanter, bildirim
-cihaz kayıtları (FCM), dosya ekleri (fiş/dekont), engelleme ve içerik raporlama.
+Tekrarlayan faturalar, görevler, alışveriş listesi ve envanter, bildirim cihaz kayıtları (FCM), dosya ekleri
+(fiş/dekont), engelleme ve içerik raporlama.

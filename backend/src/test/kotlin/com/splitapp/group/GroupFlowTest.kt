@@ -1,23 +1,13 @@
 package com.splitapp.group
 
+import com.splitapp.support.ApiFlowTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.json.JsonCompareMode
-import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.ResultActionsDsl
-import org.springframework.test.web.servlet.delete
-import org.springframework.test.web.servlet.get
-import org.springframework.test.web.servlet.patch
-import org.springframework.test.web.servlet.post
-import org.springframework.test.web.servlet.put
 import org.springframework.transaction.annotation.Transactional
-import tools.jackson.databind.json.JsonMapper
-import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -29,68 +19,10 @@ import kotlin.test.assertTrue
 @ActiveProfiles("test")
 @Transactional
 class GroupFlowTest(
-    @Autowired private val mockMvc: MockMvc,
+    @Autowired mockMvc: MockMvc,
     @Autowired private val inviteRepository: GroupInviteRepository,
     @Autowired private val groupRepository: GroupRepository,
-) {
-    private val json = JsonMapper.builder().build()
-
-    private inner class Client(val token: String, val id: Long, val username: String, val email: String) {
-        fun call(method: String, path: String, body: String? = null): ResultActionsDsl {
-            val setup: MockHttpServletRequestDsl.() -> Unit = {
-                header("Authorization", "Bearer $token")
-                if (body != null) {
-                    contentType = MediaType.APPLICATION_JSON
-                    content = body
-                }
-            }
-            return when (method) {
-                "GET" -> mockMvc.get(path, dsl = setup)
-                "POST" -> mockMvc.post(path, dsl = setup)
-                "PATCH" -> mockMvc.patch(path, dsl = setup)
-                "PUT" -> mockMvc.put(path, dsl = setup)
-                "DELETE" -> mockMvc.delete(path, dsl = setup)
-                else -> error(method)
-            }
-        }
-    }
-
-    private fun ResultActionsDsl.body(): Map<*, *> = json.readValue(andReturn().response.contentAsString, Map::class.java)
-
-    private fun ResultActionsDsl.andExpectError(status: Int, message: String) = andExpect {
-        status { isEqualTo(status) }
-        content { json("""{"error":"$message"}""", JsonCompareMode.STRICT) }
-    }
-
-    private fun newUser(name: String = "User"): Client {
-        val email = "u-${UUID.randomUUID()}@example.com"
-        val body = mockMvc.post("/auth/register") {
-            contentType = MediaType.APPLICATION_JSON
-            content = """{"name":"$name","email":"$email","password":"password123","acceptTerms":true}"""
-        }.andExpect { status { isCreated() } }.body()
-        val token = body["accessToken"] as String
-        val id = ((body["user"] as Map<*, *>)["id"] as Number).toLong()
-        val username = "u" + UUID.randomUUID().toString().replace("-", "").take(12)
-        val client = Client(token, id, username, email)
-        client.call("PATCH", "/me", """{"username":"$username"}""").andExpect { status { isOk() } }
-        return client
-    }
-
-    private fun Client.createGroup(name: String = "Our flat", type: String = "HOUSEMATES"): Long =
-        (call("POST", "/groups", """{"name":"$name","type":"$type"}""").andExpect { status { isCreated() } }.body()["id"] as Number).toLong()
-
-    private fun Client.createInvite(groupId: Long, maxUses: Int = 10): String =
-        call("POST", "/groups/$groupId/invites", """{"maxUses":$maxUses}""").andExpect { status { isCreated() } }.body()["code"] as String
-
-    private fun Client.memberIdOf(groupId: Long, userId: Long): Long {
-        val members = call("GET", "/groups/$groupId").body()["members"] as List<*>
-        return ((members.map { it as Map<*, *> }.first { (it["userId"] as Number?)?.toLong() == userId })["memberId"] as Number).toLong()
-    }
-
-    private fun Client.join(owner: Client, groupId: Long) {
-        call("POST", "/invites/${owner.createInvite(groupId)}/accept").andExpect { status { isOk() } }
-    }
-
+) : ApiFlowTest(mockMvc) {
     // --- creating and isolation ---
 
     @Test

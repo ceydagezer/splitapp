@@ -3,9 +3,10 @@
 A shared-living app for housemates, families, couples and travel groups: groups with invitations,
 shared expenses and bills, tasks, shopping lists — and an interactive virtual home.
 
-> **Status (2026-12-08):** Backend phase 1 is done: accounts, sessions, profiles and groups,
-> with integration tests. Expenses, tasks, shopping, the Android app and Play Store
-> release are **not built yet**. See [LEARNING.md](LEARNING.md) for what exists and why.
+> **Status (2026-12-10):** Backend phase 1 is done (accounts, sessions, profiles, groups), and phase 2 has
+> started with shared expenses, payments, balances and debt simplification. Recurring bills, tasks, shopping,
+> the Android app and Play Store release are **not built yet**. See [LEARNING.md](LEARNING.md) for what
+> exists and why.
 
 ```
 SplitApp/
@@ -60,6 +61,21 @@ Errors always look like `{"error": "message"}`.
 | Groups | `POST/GET /groups` · `GET/PATCH/DELETE /groups/{id}` · `POST /groups/{id}/leave` · `POST /groups/{id}/transfer-ownership` |
 | Members | `PATCH/DELETE /groups/{id}/members/{memberId}` |
 | Invitations | `POST/GET /groups/{id}/invites` · `DELETE /groups/{id}/invites/{inviteId}` · `POST /groups/{id}/invitations` · `GET /invites/{code}` · `POST /invites/{code}/accept` · `GET /me/invitations` · `POST /me/invitations/{id}/accept\|decline` |
+| Expenses | `POST/GET /groups/{id}/expenses` (`?page=0&size=20`) · `GET/PUT/DELETE /groups/{id}/expenses/{expenseId}` |
+| Payments | `POST/GET /groups/{id}/settlements` · `DELETE /groups/{id}/settlements/{settlementId}` |
+| Balances | `GET /groups/{id}/balances` (everyone's net + the fewest payments that settle the group) |
+
+Money is always an integer in the currency's minor unit: **125.50 TL is sent and received as `12550`**.
+Example expense (Ceyda paid 300.00 TL for three people, split equally):
+
+```json
+{"description":"Market","amount":30000,"category":"GROCERIES","date":"2026-12-10",
+ "paidBy":[{"memberId":1}],
+ "split":{"type":"EQUAL","parts":[{"memberId":1},{"memberId":2},{"memberId":3}]}}
+```
+
+Split types: `EQUAL` (no values), `EXACT` (value = amount), `PERCENTAGE` (value = basis points, 12.5% = `1250`,
+total `10000`), `SHARES` (value = weight 1–1000). Several payers: `"paidBy":[{"memberId":1,"amount":20000},{"memberId":2,"amount":10000}]`.
 
 ## Configuration
 

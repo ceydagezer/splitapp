@@ -19,7 +19,8 @@ Controller (HTTP)  →  Service (iş kuralları, @Transactional)  →  Repositor
 ```
 
 Paketler özelliğe göre ayrılmış: `auth` (giriş/oturum), `account` (doğrulama, şifre, silme), `user` (profil),
-`group` (gruplar, davetler), `security`, `mail`, `web` (e-posta sayfaları), `common` (ortak parçalar).
+`group` (gruplar, davetler), `finance` (harcamalar, ödemeler, bakiyeler), `security`, `mail`, `web` (e-posta
+sayfaları), `common` (ortak parçalar).
 
 ---
 
@@ -164,10 +165,95 @@ Misafir: POST /invites/K7M2PQ9XRT/accept
 
 ---
 
+## Aşama 8 — Harcamalar, ödemeler, bakiyeler ve borç sadeleştirme
+
+**Ne geliştirildi?** Harcama ekleme/düzenleme/silme (4 bölüşüm türü, birden fazla ödeyen), sayfalı harcama listesi,
+üyeler arası ödeme kaydı ("Ali, Ceyda'ya 4.558,33 TL ödedi"), her üyenin bakiyesi ve grubu sıfırlayan **en az
+ödeme önerisi**. Ayrıca borcu olan kişi gruptan ayrılamıyor.
+
+**Neden bu yöntem?**
+- **Para = `Long` kuruş.** `0.1 + 0.2` bilgisayarda tam olarak `0.3` etmez (ikili kayan nokta). Para hesabında bu
+  kabul edilemez. 125,50 TL hem veritabanında hem API'de `12550` olarak geçer. `BigDecimal` de olurdu, ama tam sayı
+  daha basit ve hızlı. Android tarafı da aynı sayıyı alıp yalnızca ekranda biçimlendirecek.
+- **Kuruş paylaştırma: "en büyük kalan" yöntemi** (`SplitCalculator.allocate`). 100,00 TL'yi 3'e bölünce
+  33,33 + 33,33 + 33,33 = 99,99 eder ve 1 kuruş kaybolur. Önce herkese aşağı yuvarlanmış payı veriyoruz, kalan
+  kuruşları yuvarlamada en çok kaybedene dağıtıyoruz: 33,34 + 33,33 + 33,33. **Parçaların toplamı her zaman
+  harcamanın tamamına eşit.** Bunu 2.000 rastgele örnekle test ettik.
+- **Yüzdeler baz puan:** %12,5 → `1250`, toplam `10000`. Yine ondalık sayı yok.
+- **Kişi başına tek satır (`expense_parts`), içinde hem `paid` hem `owed`.** "Kim ödedi" ve "kim ne kadar borçlu"
+  için iki ayrı tablo yerine tek tablo. Birden fazla ödeyen, 4 bölüşüm türü ve "300 ödedim, payım 100" durumu
+  aynı yapıyla çözülüyor.
+- **Bakiye saklanmıyor, her seferinde hesaplanıyor.** `net = ödediği − payı + gönderdiği − aldığı`. Saklasaydık
+  her harcama düzenlemesinde/silmesinde toplamı da güncellemek gerekirdi. Unutulan tek bir yer bakiyeyi kalıcı
+  olarak bozardı, aynı anda gelen iki istek de birbirinin güncellemesini ezebilirdi. Toplamı veritabanı
+  (`SUM ... GROUP BY`) üç küçük sorguyla yapıyor, harcama sayısı ne olursa olsun.
+- **Borç sadeleştirme (`DebtSimplifier`):** kimin kime borçlu olduğu değil, yalnızca herkesin **net** bakiyesi
+  önemli. A, B'ye 50; B, C'ye 50 borçluysa B'nin neti 0'dır ve A doğrudan C'ye öder (2 yerine 1 ödeme).
+  Algoritma "açgözlü" (greedy): en çok borçlu olan, en çok alacaklı olana ödeyebildiği kadar öder, sonra tekrar.
+  Her adımda en az bir kişi sıfırlandığı için n kişi en fazla n−1 ödemeyle kapanır. Gerçek minimumu bulmak
+  NP-zor bir problem; uygulamaların çoğu bu yöntemi kullanıyor.
+- **Para kayıtları `member_id` tutar, `user_id` değil.** Gruptan ayrılan ya da hesabını silen kişinin satırı
+  kalıyor, eski harcamalar "Ali" veya "Silinmiş kullanıcı" olarak doğru görünmeye devam ediyor.
+- **Ayrılma kontrolü ve bağımlılığın tersine çevrilmesi:** grup modülü finans modülünü tanımıyor. Grup
+  modülü bir arayüz (`MembershipExitCheck`) tanımlıyor, finans modülü onu uyguluyor
+  (`UnsettledBalanceExitCheck`). Spring bu arayüzü uygulayan tüm bean'leri `GroupService`'e liste olarak
+  veriyor. İleride görevler modülü de "üstünde açık görev var" diye aynı yoldan kural ekleyebilir.
+  **Bilinçli istisnalar:** yönetici birini çıkarınca ya da hesap silinince bu kontrol yok (Play kuralı: hesap
+  silme engellenemez). Borç kaybolmuyor, bakiyede "(ayrıldı)" olarak görünmeye ve ödenebilmeye devam ediyor.
+
+**Yetki kuralları:**
+
+| İşlem | Kim yapabilir |
+|---|---|
+| Harcama/ödeme/bakiye görmek | Grubun her aktif üyesi |
+| Harcama eklemek | Her aktif üye. Harcamadaki herkes **aktif** üye olmalı |
+| Harcamayı düzenlemek/silmek | Ekleyen kişi veya sahip/yönetici |
+| Ödeme kaydetmek | Ödeyen, alan veya sahip/yönetici. Yoksa herkes "X bana ödedi" yazıp kendi borcunu silebilirdi |
+| Başka grubun üye id'sini kullanmak | 400, bilinmeyen id ile aynı mesaj (başka grupları yoklamak mümkün değil) |
+
+**Güvenlik ve doğruluk önlemleri:** taşma (overflow) koruması. Her parça toplamdan küçük olmak zorunda,
+`Math.multiplyExact` taşmada sessizce sarmak yerine hata veriyor. İki dev sayının toplamı taşıp tam
+"doğru" sonuca denk gelmesin diye test bile var. Veritabanında `CHECK (amount > 0)`, `paid/owed ≥ 0`,
+`from_member <> to_member`. Grup silinince tüm para kayıtları `ON DELETE CASCADE` ile gidiyor.
+
+**Veri akışı (harcama ekleme):**
+```
+POST /groups/7/expenses {amount: 100000, paidBy: [Ali], split: EQUAL [Ceyda, Ali, Ayşe]}
+ → Bean Validation (tutar aralığı, açıklama uzunluğu...)
+ → GroupAccess.requireMember: arayan bu grubun aktif üyesi mi? (değilse 404)
+ → splitExpense: aynı kişi iki kez var mı? herkes bu grubun aktif üyesi mi? ödenenler toplama eşit mi?
+   → SplitCalculator: 33334 / 33333 / 33333
+ → expenses'a 1 satır, expense_parts'a kişi başına 1 satır
+ ← {..., split: [...], myNet: 66667}   (Ali'nin bu harcamadan alacağı)
+```
+
+**Testlerden öğrenilen iki ders:**
+- **Test transaction'ı ile gerçek istek farklı davranabilir.** Testler tek bir transaction içinde çalışıp sonunda
+  geri alınıyor. Hibernate `DELETE` komutunu hemen veritabanına göndermeyip bekletebiliyor ("flush" anına kadar).
+  Grubu silen testte sonraki sorgu eski satırı gördü. Gerçek uygulamada her HTTP isteği kendi transaction'ını
+  commit ettiği için bu sorun yok. Testte `entityManager.flush()` + `clear()` ile veritabanının gerçek hâline baktık.
+- **Hibernate flush sırası:** bir flush'ta önce INSERT'ler, sonra DELETE'ler çalışır. Harcama düzenlerken eski
+  satırları silip yenilerini eklediğimiz için `UNIQUE (expense_id, member_id)` patlardı. Çözüm: silme + `flush()`,
+  sonra ekleme (`ExpenseService.update`'teki yorum).
+
+**Teknolojiler:** Spring Data `Slice` (sayfalama, ekstra `COUNT(*)` sorgusu olmadan "sonraki sayfa var mı"),
+JPQL `select new ...` projeksiyonu (toplamları doğrudan küçük bir Kotlin sınıfına doldurur), `PriorityQueue`
+(borç sadeleştirmede her adımda en büyüğü seçmek için), Hamcrest `contains` (testlerde JSON liste karşılaştırma).
+
+**İncele:** `finance/MoneyMath.kt` (saf mantık, önce bunu oku) → test: `MoneyMathTest.kt` →
+`finance/ExpenseService.kt` (`splitExpense`) → `finance/BalanceService.kt` → `group/GroupMemberDirectory.kt`
+(`MembershipExitCheck`) → `db/migration/V5__create_expenses_and_settlements.sql` → test: `FinanceFlowTest.kt`
+(üç ev arkadaşıyla). Testlerin ortak altyapısı `support/ApiFlowTest.kt`'ye taşındı.
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
-- **Backend 2. aşama:** harcamalar (kuruş cinsinden tam sayı), borç hesaplama ve sadeleştirme, faturalar,
-  görevler, alışveriş listesi.
+- **Backend 2. aşamanın kalanı:** tekrarlayan faturalar (kira, internet: her ay otomatik harcama), çoklu para
+  birimi (şu an her grup tek para biriminde), harcama geçmişi/aktivite akışı, görevler, alışveriş listesi.
+- **Finans tarafında bilinçli olarak ertelenenler:** aynı harcamayı iki kişi aynı anda düzenlerse sonuncusu
+  kazanır (`@Version` ile iyimser kilit eklenebilir). Ödemeyi karşı tarafın onaylaması yok. Silinen harcama geri
+  alınamıyor.
 - **Android uygulaması:** hiç başlanmadı.
 - **Bildirimler (FCM), dosya yükleme, engelleme ve raporlama, takvim, sanal yaşam alanı.**
 - **Canlıya çıkış:** sunucu, alan adı, SMTP, Google OAuth istemcisi, Play Console. Bunların listesi
