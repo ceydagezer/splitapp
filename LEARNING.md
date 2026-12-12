@@ -20,7 +20,7 @@ Controller (HTTP)  →  Service (iş kuralları, @Transactional)  →  Repositor
 
 Paketler özelliğe göre ayrılmış: `auth` (giriş/oturum), `account` (doğrulama, şifre, silme), `user` (profil),
 `group` (gruplar, davetler), `finance` (harcamalar, ödemeler, bakiyeler, faturalar), `task` (görevler, sıralı
-ev işleri), `security`, `mail`, `web` (e-posta
+ev işleri), `shopping` (alışveriş listesi), `security`, `mail`, `web` (e-posta
 sayfaları), `common` (ortak parçalar).
 
 ---
@@ -391,9 +391,47 @@ tablosu, olay dinleyicisi) → `task/ChoreService.kt` (sıra değişince sırada
 
 ---
 
+## Aşama 11 — Ortak alışveriş listesi
+
+**Ne geliştirildi?** Grubun ortak listesi: ürün, miktar ("2 kg"), not, kategori. Liste market sırasına göre
+geliyor (sebze → fırın → süt ürünleri → ... → temizlik). Ürün işaretlenebiliyor ve geri alınabiliyor, alınanların
+geçmişi tutuluyor. En önemlisi **kasa (checkout):** "Şu ürünleri aldım, 245,90 TL ödedim, eşit bölelim" tek
+istekte ürünleri "alındı" yapıyor ve tek bir harcama oluşturuyor.
+
+**Neden bu yöntem?**
+- **Ortak liste herkesindir:** listede bekleyen ürünü her üye ekleyip değiştirebiliyor, silebiliyor. Alınmış
+  ürünler ise geçmiş (ve bir harcamanın parçası olabilir). Onları geri almak ya da silmek alan kişiye veya
+  yöneticiye ait. Diğer modüllerdeki "ekleyen veya yönetici" kuralından bilinçli bir sapma, çünkü alışveriş
+  listesi gerçek hayatta böyle kullanılıyor.
+- **Aynı ürün iki kez olmasın:** iki kişi aynı anda "süt" eklerse ikisi de "listede yok" kontrolünden geçebilir.
+  Son sözü veritabanındaki **kısmi benzersiz indeks** söylüyor: `(group_id, lower(name)) WHERE status='NEEDED'`.
+  Kısmi, çünkü alınmış ürünler (geçmiş) tekrar edebilir. `lower()` sayesinde "SÜT" ile "süt" aynı sayılıyor.
+  Hata mesajı Aşama 6'daki kullanıcı adı kontrolüyle aynı desende 409'a çevriliyor. Servisteki kontrol de aynı
+  `lower()`'ı kullanıyor, böylece ikisi asla farklı karar vermiyor.
+- **Kasa tek transaction'da:** önce ürünler **kilitleniyor**, sonra harcama `ExpenseService.create` ile
+  oluşturuluyor. Bölüşüm, üyelik, tarih ve saatlik limit kuralları kopyalanmadan aynen uygulanıyor. Ürünler
+  ancak bundan sonra "alındı" yapılıyor. Bölüşüm hatalıysa hiçbir ürün işaretlenmiyor. Kilit sayesinde aynı
+  fişi iki kişi aynı anda giremiyor: ikincisi bekliyor, sonra ürünün artık bir harcamaya ait olduğunu görüp 409 alıyor.
+- **Harcamaya bağlı ürün listeye geri dönemez:** dönebilseydi ürün alınmamış görünürken parası hâlâ birinin
+  bakiyesinde olurdu. Önce harcama silinmeli. Harcama silinince ürün "alındı" olarak kalıyor, sadece bağlantı
+  kopuyor (`ON DELETE SET NULL`).
+- **Modüller arası yön:** alışveriş finansı kullanıyor (`shopping → finance`), finans alışverişi bilmiyor.
+  Bağımlılıklar tek yönlü kaldığı sürece modüller ayrı ayrı anlaşılabilir ve test edilebilir.
+
+**Windows'ta curl ile Türkçe karakter (öğrenilen ders):** `curl -d '{"name":"Süt"}'` Git Bash'te 400 verdi. Sorun
+sunucuda değildi: Windows komut satırı argümanları eski kod sayfasına çevirip UTF-8 baytlarını bozuyordu.
+Gövdeyi dosyadan gönderince (`--data-binary @body.json`) aynı istek çalıştı. Testler (MockMvc) bu yüzden
+etkilenmiyor. Android uygulaması da gövdeyi doğrudan UTF-8 gönderecek.
+
+**İncele:** `shopping/ShoppingService.kt` (`checkout`, `saveCheckingDuplicates`) →
+`db/migration/V8__create_shopping_items.sql` (kısmi indeks) → test: `ShoppingFlowTest.kt`.
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
-- **Backend 2. aşamanın kalanı:** alışveriş listesi. Finans tarafında çoklu para birimi (şu an her grup
+- **Backend 2. aşama tamamlandı.** Bilinçli olarak ertelenenler: envanter ("evde ne var"), grup başına birden fazla
+  alışveriş listesi, fiş fotoğrafı yükleme. Finans tarafında çoklu para birimi (şu an her grup
   tek para biriminde) ve harcama geçmişi/aktivite akışı.
 - **Finans tarafında bilinçli olarak ertelenenler:** aynı harcamayı iki kişi aynı anda düzenlerse sonuncusu
   kazanır (`@Version` ile iyimser kilit eklenebilir). Ödemeyi karşı tarafın onaylaması yok. Silinen harcama geri

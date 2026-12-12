@@ -12,6 +12,7 @@ Hibernate sadece kontrol eder (`ddl-auto: validate`). Uygulanmış bir migration
 | `V5__create_expenses_and_settlements.sql` | `expenses`, `expense_parts`, `settlements` |
 | `V6__create_recurring_bills.sql` | `recurring_bills`, `recurring_bill_parts`, `expenses`'a `recurring_bill_id` + `bill_occurrence` |
 | `V7__create_tasks_and_chores.sql` | `chores`, `chore_rotation`, `tasks` |
+| `V8__create_shopping_items.sql` | `shopping_items` |
 
 ## İlişkiler
 
@@ -32,6 +33,8 @@ recurring_bills 1──* expenses    (ON DELETE SET NULL: fatura silinince oluş
 groups 1──* tasks / chores       (ON DELETE CASCADE)
 chores 1──* chore_rotation       (ON DELETE CASCADE)
 chores 1──* tasks                (ON DELETE SET NULL: geçmiş ve puan tablosu kalır)
+groups 1──* shopping_items       (ON DELETE CASCADE)
+expenses 1──* shopping_items     (ON DELETE SET NULL: harcama silinince ürünler "alındı" olarak kalır)
 ```
 
 Para tutan sütunlar ve kişiye işaret eden sütunlar hakkında iki kural:
@@ -124,6 +127,14 @@ Sırayla yapılan tekrarlayan iş. `title`, `note`, `frequency` (DAILY/WEEKLY/MO
 ## chore_rotation
 Sıra: `chore_id`, `position` (0, 1, 2...), `member_id`. `UNIQUE (chore_id, position)` ve `UNIQUE (chore_id, member_id)`.
 
+## shopping_items
+Grubun ortak alışveriş listesi (grup başına tek liste). `name` (≤100), `quantity` (serbest metin ≤30: "2 kg"),
+`note` (≤200), `category` (PRODUCE, BAKERY, DAIRY, MEAT, PANTRY, FROZEN, DRINKS, SNACKS, CLEANING, PERSONAL_CARE,
+OTHER; market sırası), `status` (NEEDED, BOUGHT), `added_by_member`, `added_at`, `bought_by_member`, `bought_at`,
+`expense_id` (ödeme kaydedildiyse). CHECK: BOUGHT ise kimin ve ne zaman aldığı dolu.
+**Kısmi benzersiz indeks** `(group_id, lower(name)) WHERE status = 'NEEDED'`: listede aynı ürün iki kez olamaz
+(büyük/küçük harf fark etmez, "SÜT" = "süt"). Alınmış ürünler tekrar edebilir.
+
 ## settlements
 İki üye arasındaki ödeme ("Ali, Ayşe'ye 150 TL ödedi"). `group_id`, `from_member`, `to_member`, `amount` (CHECK > 0),
 `currency`, `paid_on`, `note` (≤200), `created_by_member`, `created_at`. CHECK: `from_member <> to_member`.
@@ -132,5 +143,5 @@ Sıra: `chore_id`, `position` (0, 1, 2...), `member_id`. `UNIQUE (chore_id, posi
 `net = Σpaid − Σowed + Σgönderilen − Σalınan` (üç `SUM ... GROUP BY` sorgusu).
 
 ## Planlanan (henüz yok)
-Alışveriş listesi ve envanter, bildirim cihaz kayıtları (FCM), dosya ekleri
+Envanter (evde ne var), birden fazla alışveriş listesi, bildirim cihaz kayıtları (FCM), dosya ekleri
 (fiş/dekont), engelleme ve içerik raporlama.

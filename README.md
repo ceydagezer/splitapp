@@ -3,10 +3,10 @@
 A shared-living app for housemates, families, couples and travel groups: groups with invitations,
 shared expenses and bills, tasks, shopping lists — and an interactive virtual home.
 
-> **Status (2026-12-12):** Backend phase 1 is done (accounts, sessions, profiles, groups), and so is the money
-> part of phase 2 (shared expenses, payments, balances, debt simplification, recurring bills) and household
-> tasks with rotating chores. The shopping list, the Android app and Play Store release are **not built yet**. See [LEARNING.md](LEARNING.md) for what
-> exists and why.
+> **Status (2026-12-12):** Backend phase 1 is done (accounts, sessions, profiles, groups), and backend
+> phase 2 is done too: shared expenses, payments, balances, debt simplification, recurring bills, household
+> tasks with rotating chores and a shared shopping list. The Android app and Play Store release are
+> **not built yet**. See [LEARNING.md](LEARNING.md) for what exists and why.
 
 ```
 SplitApp/
@@ -67,6 +67,7 @@ Errors always look like `{"error": "message"}`.
 | Recurring bills | `POST/GET /groups/{id}/bills` · `GET/PUT/DELETE /groups/{id}/bills/{billId}` · `POST /groups/{id}/bills/{billId}/pause\|resume` |
 | Tasks | `POST/GET /groups/{id}/tasks` (`?status=OPEN\|DONE\|MISSED&mine=true`) · `GET/PUT/DELETE /groups/{id}/tasks/{taskId}` · `POST /groups/{id}/tasks/{taskId}/complete\|reopen` · `GET /groups/{id}/tasks/stats?days=30` |
 | Chores (rotating) | `POST/GET /groups/{id}/chores` · `GET/PUT/DELETE /groups/{id}/chores/{choreId}` · `POST /groups/{id}/chores/{choreId}/pause\|resume` |
+| Shopping list | `POST/GET /groups/{id}/shopping` · `GET /groups/{id}/shopping/bought` · `PUT/DELETE /groups/{id}/shopping/{itemId}` · `POST/DELETE /groups/{id}/shopping/{itemId}/bought` · `POST /groups/{id}/shopping/checkout` |
 
 Money is always an integer in the currency's minor unit: **125.50 TL is sent and received as `12550`**.
 Example expense (Ceyda paid 300.00 TL for three people, split equally):
@@ -88,6 +89,10 @@ A recurring bill takes the same fields plus `"frequency":"WEEKLY|MONTHLY|YEARLY"
 
 A chore (`{"title":"Trash","frequency":"DAILY|WEEKLY|MONTHLY","startDate":"2027-01-04","rotation":[1,2,3]}`) works the
 same way, but creates a task for whoever's turn it is; a task still open when the next one is due becomes `MISSED`.
+
+Shopping checkout turns bought items into one expense:
+`{"itemIds":[4,7,9],"amount":24590,"split":{"type":"EQUAL","parts":[{"memberId":1},{"memberId":2}]}}`
+(`paidBy` defaults to the caller, `date` to today, the description to the item names).
 
 ## Configuration
 
