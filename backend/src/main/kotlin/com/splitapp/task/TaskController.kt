@@ -1,7 +1,9 @@
 package com.splitapp.task
 
+import com.splitapp.common.ApiTags
 import com.splitapp.common.PageResponse
 import com.splitapp.security.userId
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
+@Tag(name = ApiTags.TASKS)
 @RestController
 @RequestMapping("/groups/{groupId}/tasks")
 class TaskController(private val taskService: TaskService) {
@@ -68,6 +71,7 @@ class TaskController(private val taskService: TaskService) {
         taskService.delete(groupId, jwt.userId(), taskId)
 }
 
+@Tag(name = ApiTags.CHORES)
 @RestController
 @RequestMapping("/groups/{groupId}/chores")
 class ChoreController(private val choreService: ChoreService) {

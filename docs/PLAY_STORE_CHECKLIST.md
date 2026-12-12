@@ -95,3 +95,7 @@
 | Firebase Cloud Messaging | Uygulama kapalıyken bildirim | 👤 |
 | Backend + PostgreSQL hosting, alan adı, HTTPS | Canlı sunucu, gizlilik/silme sayfaları | 👤 |
 | Dosya depolama (S3 uyumlu) | Fiş/dekont, avatar | 👤 (geliştirmede yerel disk) |
+
+**Canlı sunucu ayarları (yayından önce):** `JWT_SECRET` (rastgele, ≥ 32 bayt) · `API_DOCS_ENABLED=false`
+(Swagger kapalı) · `PUBLIC_BASE_URL` (HTTPS adresi) · `MAIL_*` · `GOOGLE_CLIENT_IDS` · `DATABASE_*`.
+Tam liste README'deki "Configuration" tablosunda.

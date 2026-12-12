@@ -1,6 +1,8 @@
 package com.splitapp.group
 
+import com.splitapp.common.ApiTags
 import com.splitapp.security.userId
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 
 // The group id comes from the URL, the user id from the verified token. The services check that
 // this user is an active member of this group before doing anything (GroupAccess).
+@Tag(name = ApiTags.GROUPS)
 @RestController
 @RequestMapping("/groups")
 class GroupController(
@@ -89,6 +92,7 @@ class GroupController(
 }
 
 // The invited person's side: look at an invitation, then accept or decline it.
+@Tag(name = ApiTags.INVITATIONS)
 @RestController
 class InvitationController(private val inviteService: InviteService) {
 

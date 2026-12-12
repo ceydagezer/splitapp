@@ -33,6 +33,13 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     // Sending emails over SMTP (verification and password reset links)
     implementation("org.springframework.boot:spring-boot-starter-mail")
+    // Reads our controllers and DTOs and serves an OpenAPI description at /v3/api-docs plus a clickable
+    // Swagger UI at /swagger-ui.html. Not managed by Spring Boot, so the version is ours to pick:
+    // 3.1.x is the line built for Spring Boot 4.1 (3.2.x already targets 4.2).
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1")
+    // springdoc still reads classes through Jackson 2 (our API itself uses Jackson 3). Without Jackson 2's
+    // Kotlin module it can't see that `val amount: Long` is required and `val note: String?` is optional.
+    runtimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin")
 
     // Database: JPA/Hibernate (objects <-> tables), Flyway (runs our SQL migrations), PostgreSQL driver
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

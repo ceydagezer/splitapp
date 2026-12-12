@@ -3,7 +3,9 @@ package com.splitapp.user
 import com.splitapp.account.AccountService
 import com.splitapp.account.ChangePasswordRequest
 import com.splitapp.account.DeleteAccountRequest
+import com.splitapp.common.ApiTags
 import com.splitapp.security.userId
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController
 
 // Everything about the signed-in user. The user id always comes from the verified token,
 // never from the URL or body, so nobody can read or change someone else's account here.
+@Tag(name = ApiTags.ACCOUNT)
 @RestController
 @RequestMapping("/me")
 class UserController(

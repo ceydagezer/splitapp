@@ -1,5 +1,6 @@
 package com.splitapp.web
 
+import io.swagger.v3.oas.annotations.Hidden
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController
 // - The token is read by JavaScript from the address bar; it is never written into the HTML,
 //   so a crafted token can't inject markup (XSS).
 // - Content-Security-Policy only allows our own inline script and same-origin requests.
+// Hidden from the API docs: these are web pages opened from email links, not API endpoints.
+@Hidden
 @RestController
 class AccountPagesController {
 

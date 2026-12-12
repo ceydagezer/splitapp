@@ -428,6 +428,42 @@ etkilenmiyor. Android uygulaması da gövdeyi doğrudan UTF-8 gönderecek.
 
 ---
 
+## Aşama 11.1 — Swagger UI (tıklanabilir API belgesi)
+
+**Ne geliştirildi?** http://localhost:8080/swagger-ui.html adresinde, uygulamanın yapabildiği her işlemi (73 işlem,
+10 bölüm) listeleyen bir sayfa. Her işlemde "Try it out" ile kod yazmadan istek gönderilebiliyor.
+
+**Nasıl kullanılır?**
+1. "Sign-up & sign-in" → `POST /auth/register` → Try it out → isim/e-posta/şifre gir → Execute.
+2. Yanıttaki `accessToken`'ı kopyala → sayfanın üstündeki **Authorize** düğmesi → yapıştır.
+3. Artık her işlem bu token'la çalışıyor: grup kur, harcama ekle, bakiyeye bak... Token 15 dakika geçerli,
+   süresi dolunca tekrar `POST /auth/login`.
+
+**Nasıl çalışıyor?** `springdoc-openapi` kütüphanesi uygulama açılırken controller'ları ve DTO'ları okuyup
+**OpenAPI** formatında bir tanım üretiyor (`/v3/api-docs`, JSON). Swagger UI bu JSON'u güzel bir sayfaya çeviriyor.
+Bu tanımın asıl faydası Android tarafında görülecek: aynı JSON'dan istemci kodu üretilebilir, ya da en azından
+hangi alanın zorunlu olduğu, hangi değerlerin geçerli olduğu tek bir yerden okunabilir.
+
+**Kararlar ve tuzaklar:**
+- **Sürüm seçimi:** springdoc Spring Boot'un yönettiği bir kütüphane değil, sürümü biz seçiyoruz. En yeni sürüm
+  (3.2.1) Spring Boot 4.2 için derlenmiş, biz 4.1.1'deyiz. Daha yeni bir Spring için yapılmış kütüphane açılışta
+  patlayabilir. Bu yüzden 4.1 serisi için derlenmiş 3.1.1'i seçtik (her sürümün `pom` dosyasındaki `parent`
+  sürümüne bakarak).
+- **Jackson 2 / Jackson 3:** API'miz Jackson 3 kullanıyor, springdoc ise sınıfları hâlâ Jackson 2 ile okuyor.
+  Jackson 2'nin Kotlin modülü olmadan belge, `val amount: Long`'un zorunlu olduğunu göremiyordu ve sadece
+  `description`'ı zorunlu gösteriyordu. Belge yanlış olursa Android'i yanlış belgeye göre yazarız. Modülü
+  ekledik, bir test de bunu kontrol ediyor.
+- **Bölümler:** her controller'a `@Tag` eklendi. Bölüm sırası `OpenApiConfig`'teki `ApiTags.ORDER`'dan geliyor.
+  E-posta bağlantılarının açtığı HTML sayfaları API değil, `@Hidden` ile gizlendi.
+- **Güvenlik:** belge sayfaları token istemiyor (okumak serbest, işlemi denemek yine token ister).
+  Canlı sunucuda `API_DOCS_ENABLED=false` yapılmalı. API'nin tam haritasını herkese vermenin bir faydası yok.
+  Kapalıyken bu adresler 404 döner.
+
+**İncele:** `common/OpenApiConfig.kt`, `security/SecurityConfig.kt` (açık yollar), `application.yml` (`springdoc`),
+test: `web/ApiDocsTest.kt`.
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
 - **Backend 2. aşama tamamlandı.** Bilinçli olarak ertelenenler: envanter ("evde ne var"), grup başına birden fazla

@@ -1,7 +1,9 @@
 package com.splitapp.finance
 
+import com.splitapp.common.ApiTags
 import com.splitapp.common.PageResponse
 import com.splitapp.security.userId
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController
 
 // Money inside a group. Like GroupController, every service call first checks that the caller
 // is an active member of the group in the URL (GroupAccess); outsiders get 404.
+@Tag(name = ApiTags.MONEY)
 @RestController
 @RequestMapping("/groups/{groupId}")
 class FinanceController(

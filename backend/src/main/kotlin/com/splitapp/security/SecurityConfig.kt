@@ -54,6 +54,11 @@ class SecurityConfig(private val jwtProperties: JwtProperties) {
                 authorize(HttpMethod.GET, "/verify-email", permitAll)
                 authorize(HttpMethod.GET, "/reset-password", permitAll)
                 authorize(HttpMethod.GET, "/account-deletion", permitAll)
+                // API docs (OpenApiConfig). Reading them needs no token; trying an endpoint in them still does.
+                // With API_DOCS_ENABLED=false these paths simply don't exist (404).
+                authorize(HttpMethod.GET, "/v3/api-docs/**", permitAll)
+                authorize(HttpMethod.GET, "/swagger-ui/**", permitAll)
+                authorize(HttpMethod.GET, "/swagger-ui.html", permitAll)
                 authorize("/error", permitAll)
                 // Default: deny unless signed in. New endpoints are protected unless we open them on purpose.
                 authorize(anyRequest, authenticated)

@@ -1,6 +1,8 @@
 package com.splitapp.finance
 
+import com.splitapp.common.ApiTags
 import com.splitapp.security.userId
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
+@Tag(name = ApiTags.BILLS)
 @RestController
 @RequestMapping("/groups/{groupId}/bills")
 class BillController(private val billService: BillService) {

@@ -34,6 +34,16 @@ spring:
 server:
   port: ${PORT:8080}
 
+# Browsable API docs at /swagger-ui.html. Handy while developing; on a public server set
+# API_DOCS_ENABLED=false so the full map of the API isn't handed to everyone.
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+    # Keep the token after a page refresh. Section order comes from OpenApiConfig (ApiTags.ORDER).
+    persist-authorization: true
+
 splitapp:
   # Base address used in email links (https://api.example.com on a real server).
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}

@@ -107,3 +107,4 @@ Every setting comes from an environment variable. Defaults are for local develop
 | `PUBLIC_BASE_URL` | Address used in email links | `http://localhost:8080` |
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_FROM` | SMTP server | *empty → emails go to the log* |
 | `GOOGLE_CLIENT_IDS` | Comma-separated Google OAuth client ids | *empty → Google sign-in answers 503* |
+| `API_DOCS_ENABLED` | Swagger UI and `/v3/api-docs`; **set to `false` on a public server** | `true` |
