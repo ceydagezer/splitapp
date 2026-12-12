@@ -27,16 +27,22 @@ class SettlementService(
     fun create(groupId: Long, userId: Long, request: SettlementRequest): SettlementResponse {
         val me = access.requireMember(groupId, userId)
         if (request.fromMemberId == request.toMemberId) throw BadRequestException("A payment needs two different people")
+        requireSensibleDate(request.date, clock)
+        requireUnderHourlyLimit(settlementRepository.countByCreatedByMemberAndCreatedAtAfter(checkNotNull(me.id), clock.instant().minus(LIMIT_WINDOW)))
 
-        // Unlike new expenses, people who already left are allowed here: paying back someone who
-        // moved out is exactly how their old debts get settled.
-        val members = memberRepository.findAllById(listOf(request.fromMemberId, request.toMemberId))
-        if (members.size != 2 || members.any { it.groupId != groupId }) {
-            throw BadRequestException("Both people must be members of this group")
-        }
+        // Locked like in GroupService.leave, so nobody can leave the group while a payment that
+        // changes their balance is being recorded (see ExpenseSplitter).
+        val members = memberRepository.lockAllForGroup(groupId).filter { it.id == request.fromMemberId || it.id == request.toMemberId }
+        if (members.size != 2) throw BadRequestException("Both people must be members of this group")
         // Otherwise anyone could write "X paid me" and wipe out their own debt.
         if (me.id != request.fromMemberId && me.id != request.toMemberId && !me.canManage) {
             throw ForbiddenException("Only the payer, the receiver or a group admin can record a payment")
+        }
+        // Paying back someone who moved out is how old debts get settled, so it must stay possible.
+        // But someone who left can't see or dispute the record: otherwise Ali could write "I paid Ayşe"
+        // after she left and move his debt onto her. Only an owner/admin may record these.
+        if (members.any { !it.active } && !me.canManage) {
+            throw ForbiddenException("Only a group admin can record a payment with someone who has left the group")
         }
 
         val group = groupRepository.findById(groupId).orElseThrow { NotFoundException("Group not found") }

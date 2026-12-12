@@ -13,7 +13,11 @@ object SplitCalculator {
     // left over go one by one to the parts that lost the most in rounding (ties: earlier in the list).
     //   100 split 1:1:1   -> 33.33 each -> 33, 33, 33 + 1 left over -> 34, 33, 33
     //   1000 split 50%/25%/25% -> 500, 250, 250 (nothing to round)
-    fun allocate(total: Long, weights: List<Long>): List<Long> {
+    //
+    // `rotate` moves the tie-break start: with rotate = 1 the second person is first in line for a
+    // leftover kuruş, then the third... Recurring bills pass their occurrence number, so the same
+    // person doesn't pay the extra kuruş every single month.
+    fun allocate(total: Long, weights: List<Long>, rotate: Int = 0): List<Long> {
         require(total >= 0) { "total must not be negative" }
         require(weights.isNotEmpty() && weights.all { it >= 0 }) { "weights must be non-negative" }
         val weightSum = weights.sum()
@@ -30,7 +34,7 @@ object SplitCalculator {
         // Always fewer than weights.size, because each part lost less than 1 kuruş.
         val leftover = (total - parts.sum()).toInt()
         weights.indices
-            .sortedWith(compareByDescending<Int> { remainders[it] }.thenBy { it })
+            .sortedWith(compareByDescending<Int> { remainders[it] }.thenBy { (it - rotate).mod(weights.size) })
             .take(leftover)
             .forEach { parts[it]++ }
         return parts.toList()

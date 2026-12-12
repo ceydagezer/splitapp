@@ -25,6 +25,10 @@ class ExpenseService(
     @Transactional
     fun create(groupId: Long, userId: Long, request: ExpenseRequest): ExpenseResponse {
         val me = access.requireMember(groupId, userId)
+        requireSensibleDate(request.date, clock)
+        requireUnderHourlyLimit(
+            expenseRepository.countByCreatedByMemberAndRecurringBillIdIsNullAndCreatedAtAfter(checkNotNull(me.id), clock.instant().minus(LIMIT_WINDOW)),
+        )
         val group = groupRepository.findById(groupId).orElseThrow { NotFoundException("Group not found") }
         val split = splitter.split(groupId, request.amount, request.paidBy, request.split)
         val expense = expenseRepository.save(
@@ -72,6 +76,7 @@ class ExpenseService(
         val me = access.requireMember(groupId, userId)
         val expense = findExpense(groupId, expenseId)
         requireCanChange(expense.createdByMember, me)
+        requireSensibleDate(request.date, clock)
 
         val oldParts = partRepository.findByExpenseIdOrderById(expenseId)
         val split = splitter.split(groupId, request.amount, request.paidBy, request.split, oldParts.map { it.memberId }.toSet())

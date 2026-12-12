@@ -314,6 +314,33 @@ RecurringBillScheduler (saatte bir)
 
 ---
 
+## Aşama 9.1 — Kod incelemesinde bulunan hatalar ve düzeltmeleri
+
+Aşama 8 ve 9'u baştan okuyunca testlerin yakalamadığı yedi sorun çıktı. Hepsi "kod çalışıyor ama bir senaryoda
+yanlış şey yapıyor" türünden. **Ders:** testler yalnızca düşündüğümüz senaryoları kontrol eder. Kodu "bu kuralı
+kötü niyetli biri nasıl kullanır?" ve "zaman geçince ne olur?" sorularıyla yeniden okumak gerekiyor.
+
+| # | Sorun | Düzeltme | Dosya |
+|---|---|---|---|
+| 1 | Ali, gruptan ayrılmış Ayşe'ye "ödedim" yazıp kendi borcunu ona aktarabiliyordu. Ayşe bunu göremiyordu bile | Ayrılmış biriyle ödeme kaydını yalnızca sahip/yönetici yapabilir | `SettlementService` |
+| 2 | Bitmiş faturanın süresi uzatılınca aradaki tüm aylar bir anda borç olarak yazılıyordu | Takvim bugünden sonraki ilk tekrara atlıyor (devam ettirmedeki kuralla aynı) | `BillService.update`, `skipMissed` |
+| 3 | Biri "ayrıl" derken aynı anda onu içeren harcama eklenirse borçla ayrılabiliyordu (yarış durumu) | Harcama, ödeme ve fatura üretimi de üye satırlarını kilitliyor. Ayrılma işlemiyle sıraya giriyorlar | `ExpenseSplitter`, `SettlementService`, `RecurringBillRunner` |
+| 4 | 2099 veya 1900 tarihli harcama girilebiliyordu (liste sırasını sonsuza dek bozar) | Tarih son 5 yıl ile 1 yıl sonrası arasında olmalı. Fatura başlangıcı en fazla 1 yıl ileride | `FinanceRules.kt` |
+| 5 | Aylık faturada artan kuruş her ay aynı kişiye gidiyordu | `allocate(..., rotate)`: her tekrarda sıra bir kişi kayıyor | `MoneyMath.kt`, `RecurringBillRunner` |
+| 6 | Sınırsız harcama/fatura eklenebiliyordu (spam, saatlik işin yavaşlaması) | Kişi başı saatte 200 harcama ve 200 ödeme (429), grup başına 100 fatura (409) | `FinanceRules.kt`, `BillService` |
+| 7 | Fatura hatasında "expense" yazıyordu | Mesaj kayıt türüne göre değişiyor | `ExpenseSplitter` |
+
+**Kilitlerde sıra önemli (deadlock):** iki transaction aynı satırları farklı sırayla kilitlerse, her biri diğerinin
+tuttuğu satırı bekleyerek sonsuza kadar kalabilir. PostgreSQL bunu fark edip birini hatayla durdurur. Bunu önlemek
+için `lockAllForGroup` satırları her zaman `ORDER BY id` ile kilitliyor. Fatura işlemleri de her yerde önce
+faturayı, sonra üyeleri kilitliyor.
+
+**Dürüst not:** 3 numaralı yarış durumunun kendine ait bir testi yok. Kanıtlamak için iki thread'in tam aynı
+anda belirli bir noktaya gelmesi gerekir, böyle bir test zamanlamaya bağlı olur ve güvenilmez. Gerekçe
+`ExpenseSplitter.requireMembers`'taki yorumda yazıyor. Diğer altı düzeltmenin her birinin testi var (136 test).
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
 - **Backend 2. aşamanın kalanı:** görevler, alışveriş listesi. Finans tarafında çoklu para birimi (şu an her grup

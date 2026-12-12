@@ -67,7 +67,7 @@ class RecurringBillRunner(
             val due = bill.nextDueOn ?: break
             if (due.isAfter(today)) break
             // Never charge someone who has left the group. The bill waits until someone edits it.
-            if (!allActive(parts)) {
+            if (!allActive(bill, parts)) {
                 bill.pausedReason = BillPauseReason.MEMBER_LEFT
                 break
             }
@@ -88,17 +88,30 @@ class RecurringBillRunner(
                     billOccurrence = bill.occurrencesCreated
                 },
             )
-            partRepository.saveAll(parts.map { ExpensePart(checkNotNull(expense.id), it.memberId, it.paid, it.owed, it.splitValue) })
+            partRepository.saveAll(expenseParts(bill, parts, checkNotNull(expense.id)))
             bill.moveTo(bill.occurrencesCreated + 1)
             created++
         }
         return created
     }
 
-    private fun allActive(parts: List<RecurringBillPart>): Boolean {
-        val ids = parts.map { it.memberId }.toSet()
-        val members = memberRepository.findAllById(ids)
-        return members.size == ids.size && members.all { it.active }
+    // The template's shares, with the leftover kuruş rotated by occurrence number (see SplitCalculator).
+    // EXACT amounts are typed by the user and have nothing to round, so they are copied as they are.
+    private fun expenseParts(bill: RecurringBill, parts: List<RecurringBillPart>, expenseId: Long): List<ExpensePart> {
+        val sharers = parts.filter { it.splitValue != null }
+        val owed = if (bill.splitType == SplitType.EXACT) {
+            sharers.associate { it.memberId to it.owed }
+        } else {
+            val shares = SplitCalculator.allocate(bill.amount, sharers.map { checkNotNull(it.splitValue) }, rotate = bill.occurrencesCreated)
+            sharers.indices.associate { sharers[it].memberId to shares[it] }
+        }
+        return parts.map { ExpensePart(expenseId, it.memberId, it.paid, owed[it.memberId] ?: 0, it.splitValue) }
+    }
+
+    // Same lock as ExpenseSplitter and GroupService.leave: nobody can leave while their rent is being created.
+    private fun allActive(bill: RecurringBill, parts: List<RecurringBillPart>): Boolean {
+        val members = memberRepository.lockAllForGroup(bill.groupId).associateBy { it.id }
+        return parts.all { members[it.memberId]?.active == true }
     }
 
     companion object {

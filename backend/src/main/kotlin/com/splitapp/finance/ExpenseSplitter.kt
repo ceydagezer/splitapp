@@ -15,14 +15,22 @@ data class SplitPart(val memberId: Long, val paid: Long, val owed: Long, val spl
 class ExpenseSplitter(private val memberRepository: GroupMemberRepository) {
 
     // `alreadyInvolved`: people who were on this record before an edit. They may stay even if they
-    // left the group since; anyone new must be an active member.
-    fun split(groupId: Long, total: Long, paidBy: List<PayerInput>, split: SplitInput, alreadyInvolved: Set<Long> = emptySet()): List<SplitPart> {
+    // left the group since; anyone new must be an active member. `kind` ("expense" or "bill") only
+    // changes the wording of the error message.
+    fun split(
+        groupId: Long,
+        total: Long,
+        paidBy: List<PayerInput>,
+        split: SplitInput,
+        alreadyInvolved: Set<Long> = emptySet(),
+        kind: String = "expense",
+    ): List<SplitPart> {
         val payerIds = paidBy.map { it.memberId }
         val sharerIds = split.parts.map { it.memberId }
         if (payerIds.distinct().size != payerIds.size || sharerIds.distinct().size != sharerIds.size) {
             throw BadRequestException("A person can be listed only once among payers and once in the split")
         }
-        requireMembers(groupId, (payerIds + sharerIds).toSet(), alreadyInvolved)
+        requireMembers(groupId, (payerIds + sharerIds).toSet(), alreadyInvolved, kind)
 
         val paid = if (paidBy.size == 1 && paidBy[0].amount == null) {
             listOf(total)
@@ -62,13 +70,19 @@ class ExpenseSplitter(private val memberRepository: GroupMemberRepository) {
 
     // New money can only involve current members. A member id from another group gets the same
     // message as an unknown id, so nobody can probe other groups' member ids.
-    private fun requireMembers(groupId: Long, memberIds: Set<Long>, alreadyInvolved: Set<Long>) {
-        val members = memberRepository.findAllById(memberIds).associateBy { it.id }
+    //
+    // The member rows are locked (the same lock GroupService.leave takes) until the transaction ends.
+    // Without it, Ali could press "leave" at the very moment someone adds an expense with him: the leave
+    // check would still see a zero balance, and he would be gone with a debt. With the lock, one of
+    // the two waits for the other: either the expense comes first (and leaving is refused because of
+    // the new balance), or the leave comes first (and the expense is refused because he left).
+    private fun requireMembers(groupId: Long, memberIds: Set<Long>, alreadyInvolved: Set<Long>, kind: String) {
+        val members = memberRepository.lockAllForGroup(groupId).associateBy { it.id }
         val allValid = memberIds.all { id ->
             val member = members[id]
-            member != null && member.groupId == groupId && (member.active || id in alreadyInvolved)
+            member != null && (member.active || id in alreadyInvolved)
         }
-        if (!allValid) throw BadRequestException("Everyone in the expense must be a member of this group")
+        if (!allValid) throw BadRequestException("Everyone in the $kind must be a member of this group")
     }
 
     companion object {

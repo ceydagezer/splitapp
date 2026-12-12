@@ -18,6 +18,16 @@ class MoneyMathTest {
     }
 
     @Test
+    fun `rotate moves the leftover kurus along the list`() {
+        assertEquals(listOf(34L, 33L, 33L), SplitCalculator.allocate(100, listOf(1, 1, 1), rotate = 0))
+        assertEquals(listOf(33L, 34L, 33L), SplitCalculator.allocate(100, listOf(1, 1, 1), rotate = 1))
+        assertEquals(listOf(33L, 33L, 34L), SplitCalculator.allocate(100, listOf(1, 1, 1), rotate = 2))
+        assertEquals(listOf(34L, 33L, 33L), SplitCalculator.allocate(100, listOf(1, 1, 1), rotate = 3))
+        // Rotation only breaks ties: the biggest rounding loss still wins.
+        assertEquals(listOf(33L, 67L), SplitCalculator.allocate(100, listOf(1, 2), rotate = 0))
+    }
+
+    @Test
     fun `leftover goes to whoever lost the most in rounding`() {
         // 100 by 1:2 -> 33.33 and 66.67: the second one is closer to rounding up, so it gets the kuruş.
         assertEquals(listOf(33L, 67L), SplitCalculator.allocate(100, listOf(1, 2)))

@@ -23,9 +23,12 @@ interface GroupMemberRepository : JpaRepository<GroupMember, Long> {
     fun countByUserIdAndStatus(userId: Long, status: MemberStatus): Long
 
     // Locks the group's membership rows, so two simultaneous changes (e.g. two admins removing the
-    // last other admin, or two joins hitting the member limit) are applied one after the other.
+    // last other admin, two joins hitting the member limit, or someone leaving while an expense with
+    // them is being added) are applied one after the other.
+    // Always in id order: if two transactions locked the same rows in different orders, each could end
+    // up waiting for a row the other one holds (a deadlock).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select m from GroupMember m where m.groupId = :groupId")
+    @Query("select m from GroupMember m where m.groupId = :groupId order by m.id")
     fun lockAllForGroup(groupId: Long): List<GroupMember>
 }
 

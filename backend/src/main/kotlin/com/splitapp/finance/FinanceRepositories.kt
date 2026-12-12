@@ -4,6 +4,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
+import java.time.Instant
 
 // Results of the SUM ... GROUP BY queries below. `select new ...` makes Hibernate fill these
 // directly, so the database does the adding up and only one row per member comes back.
@@ -17,6 +18,9 @@ interface ExpenseRepository : JpaRepository<Expense, Long> {
 
     // Slice instead of Page: tells whether there is a next page without an extra COUNT(*) query.
     fun findByGroupIdOrderBySpentOnDescIdDesc(groupId: Long, pageable: Pageable): Slice<Expense>
+
+    // Expenses someone added by hand recently (those created by recurring bills don't count).
+    fun countByCreatedByMemberAndRecurringBillIdIsNullAndCreatedAtAfter(memberId: Long, after: Instant): Long
 }
 
 interface ExpensePartRepository : JpaRepository<ExpensePart, Long> {
@@ -39,6 +43,8 @@ interface SettlementRepository : JpaRepository<Settlement, Long> {
     fun findByIdAndGroupId(id: Long, groupId: Long): Settlement?
 
     fun findByGroupIdOrderByPaidOnDescIdDesc(groupId: Long, pageable: Pageable): Slice<Settlement>
+
+    fun countByCreatedByMemberAndCreatedAtAfter(memberId: Long, after: Instant): Long
 
     @Query(
         "select new com.splitapp.finance.MemberAmount(s.fromMember, sum(s.amount)) " +

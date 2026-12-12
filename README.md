@@ -78,6 +78,9 @@ Example expense (Ceyda paid 300.00 TL for three people, split equally):
 Split types: `EQUAL` (no values), `EXACT` (value = amount), `PERCENTAGE` (value = basis points, 12.5% = `1250`,
 total `10000`), `SHARES` (value = weight 1–1000). Several payers: `"paidBy":[{"memberId":1,"amount":20000},{"memberId":2,"amount":10000}]`.
 
+Limits: dates within the last 5 years and at most 1 year ahead; 200 expenses and 200 payments per person per
+hour (then `429`); 100 recurring bills per group.
+
 A recurring bill takes the same fields plus `"frequency":"WEEKLY|MONTHLY|YEARLY"`, `"startDate"` and an optional
 `"endDate"`. The server turns every due occurrence into a normal expense (on creation and in an hourly background run).
 

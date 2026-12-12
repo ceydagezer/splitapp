@@ -128,6 +128,8 @@ interface RecurringBillRepository : JpaRepository<RecurringBill, Long> {
 
     fun findByGroupIdOrderByDescription(groupId: Long): List<RecurringBill>
 
+    fun countByGroupId(groupId: Long): Long
+
     // Candidates only: the caller still checks each bill against "today" in its own time zone.
     @Query("select b.id from RecurringBill b where b.pausedReason is null and b.nextDueOn <= :date order by b.id")
     fun findDueIds(date: LocalDate): List<Long>

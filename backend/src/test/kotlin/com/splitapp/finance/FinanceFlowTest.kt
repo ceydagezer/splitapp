@@ -283,6 +283,47 @@ class FinanceFlowTest(
         }
     }
 
+    @Test
+    fun `nobody can move their debt onto someone who left`() {
+        val h = House()
+        h.ceyda.add(h.expenses, expense(1_000, paidBy(h.c), values(h.a to 1_000), "EXACT")) // Ali owes Ceyda
+        h.ayse.call("POST", "/groups/${h.groupId}/leave").andExpect { status { isNoContent() } }
+
+        // "I paid Ayşe" would wipe Ali's debt and hand it to someone who can't see it any more.
+        h.ali.call("POST", h.settlements, payment(h.a, h.y, 1_000))
+            .andExpectError(403, "Only a group admin can record a payment with someone who has left the group")
+        h.ali.call("POST", "/groups/${h.groupId}/leave")
+            .andExpectError(409, "Settle up before leaving: your balance in this group is not zero")
+        // An admin can still record real payments with former members.
+        h.ceyda.call("POST", h.settlements, payment(h.y, h.c, 100)).andExpect { status { isCreated() } }
+    }
+
+    // --- limits ---
+
+    @Test
+    fun `dates must be sensible`() {
+        val h = House()
+        val message = "Date must be within the last 5 years and at most 1 year ahead"
+        h.ceyda.call("POST", h.expenses, expense(1_000, paidBy(h.c), members(h.c), date = "2099-01-01")).andExpectError(400, message)
+        h.ceyda.call("POST", h.expenses, expense(1_000, paidBy(h.c), members(h.c), date = "2020-01-01")).andExpectError(400, message)
+        h.ceyda.call("POST", h.settlements, """{"fromMemberId":${h.a},"toMemberId":${h.c},"amount":100,"date":"1900-01-01"}""")
+            .andExpectError(400, message)
+
+        val id = h.ceyda.add(h.expenses, expense(1_000, paidBy(h.c), members(h.c)))
+        h.ceyda.call("PUT", "${h.expenses}/$id", expense(1_000, paidBy(h.c), members(h.c), date = "2099-01-01")).andExpectError(400, message)
+    }
+
+    @Test
+    fun `each person can add at most 200 expenses an hour`() {
+        val h = House()
+        repeat(200) { h.ceyda.add(h.expenses, expense(100, paidBy(h.c), members(h.c))) }
+
+        h.ceyda.call("POST", h.expenses, expense(100, paidBy(h.c), members(h.c)))
+            .andExpectError(429, "Too many attempts, please try again later")
+        // The limit is per person, not per group.
+        h.ali.call("POST", h.expenses, expense(100, paidBy(h.a), members(h.a))).andExpect { status { isCreated() } }
+    }
+
     // --- listing ---
 
     @Test

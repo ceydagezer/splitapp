@@ -136,6 +136,42 @@ class BillFlowTest(
     }
 
     @Test
+    fun `extending a bill that has ended continues from today, without billing the gap`() {
+        val h = House()
+        val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a), frequency = "WEEKLY", end = "2027-02-14"))
+        setNow("2027-03-15T09:00:00Z")
+        assertEquals(2, runner.runDue())
+        h.ceyda.call("GET", "${h.bills}/$id").andExpect { jsonPath("$.nextDueOn") { value(nullValue()) } }
+
+        h.ceyda.call("PUT", "${h.bills}/$id", bill(h.c, listOf(h.c, h.a), frequency = "WEEKLY", end = "2027-04-30"))
+            .andExpect { jsonPath("$.nextDueOn") { value("2027-03-21") } } // not Feb 21, Feb 28, Mar 7, Mar 14
+        assertEquals(0, runner.runDue())
+        assertEquals(listOf("2027-02-14", "2027-02-07", "2027-01-31"), h.ceyda.expenseDates(h.expenses))
+    }
+
+    @Test
+    fun `the leftover kurus goes to a different person each month`() {
+        val h = House()
+        // 1,000.00 TL / 3 = 333.33 + 1 kuruş left over every month.
+        h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a, h.y), amount = 100_000))
+        setNow("2027-03-31T09:00:00Z")
+        assertEquals(2, runner.runDue())
+
+        val whoPaidExtra = (h.ceyda.call("GET", h.expenses).body()["items"] as List<*>).map { item ->
+            ((item as Map<*, *>)["split"] as List<*>).map { it as Map<*, *> }.single { (it["amount"] as Number).toLong() == 33_334L }["name"]
+        }
+        assertEquals(listOf("Ayşe", "Ali", "Ceyda"), whoPaidExtra) // March, February, January
+    }
+
+    @Test
+    fun `a group can have at most 100 recurring bills`() {
+        val h = House()
+        repeat(100) { h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c), start = "2027-02-15")) }
+        h.ali.call("POST", h.bills, bill(h.a, listOf(h.a), start = "2027-02-15"))
+            .andExpectError(409, "A group can have at most 100 recurring bills")
+    }
+
+    @Test
     fun `months that fall into a pause are skipped, not billed later`() {
         val h = House()
         val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a)))
@@ -164,7 +200,7 @@ class BillFlowTest(
 
         // Ali can't be on the bill any more; without him it starts again and today's rent is created.
         h.ceyda.call("PUT", "${h.bills}/$id", bill(h.c, listOf(h.c, h.a), start = "2027-02-01"))
-            .andExpectError(400, "Everyone in the expense must be a member of this group")
+            .andExpectError(400, "Everyone in the bill must be a member of this group")
         h.ceyda.call("PUT", "${h.bills}/$id", bill(h.c, listOf(h.c, h.y), start = "2027-02-01")).andExpect {
             status { isOk() }
             jsonPath("$.pausedReason") { value(nullValue()) }
@@ -196,6 +232,8 @@ class BillFlowTest(
             .andExpectError(400, "End date can't be before the start date")
         h.ali.call("POST", h.bills, bill(h.a, listOf(h.a), start = "2026-12-01"))
             .andExpectError(400, "Start date can't be more than 31 days in the past")
+        h.ali.call("POST", h.bills, bill(h.a, listOf(h.a), start = "2028-03-01"))
+            .andExpectError(400, "Start date can be at most 1 year ahead")
         h.ali.call("POST", h.bills, bill(h.a, listOf(h.a), frequency = "DAILY")).andExpectError(400, "Request body is invalid")
     }
 

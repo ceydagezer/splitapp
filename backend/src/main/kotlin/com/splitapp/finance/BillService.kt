@@ -41,8 +41,13 @@ class BillService(
         if (request.startDate.isBefore(today.minusDays(MAX_DAYS_IN_PAST))) {
             throw BadRequestException("Start date can't be more than $MAX_DAYS_IN_PAST days in the past")
         }
+        if (request.startDate.isAfter(today.plusYears(1))) throw BadRequestException("Start date can be at most 1 year ahead")
+        // Every bill is checked by the hourly run; this keeps one member from flooding it.
+        if (billRepository.countByGroupId(groupId) >= MAX_BILLS_PER_GROUP) {
+            throw ConflictException("A group can have at most $MAX_BILLS_PER_GROUP recurring bills")
+        }
         // A bill creates expenses in the future, so everyone on it must be an active member.
-        val split = splitter.split(groupId, request.amount, request.paidBy, request.split)
+        val split = splitter.split(groupId, request.amount, request.paidBy, request.split, kind = "bill")
 
         val bill = billRepository.save(
             RecurringBill(
@@ -89,7 +94,8 @@ class BillService(
             throw BadRequestException("Frequency and start date can't be changed; create a new bill instead")
         }
         checkEndDate(request)
-        val split = splitter.split(groupId, request.amount, request.paidBy, request.split)
+        val split = splitter.split(groupId, request.amount, request.paidBy, request.split, kind = "bill")
+        val hadEnded = bill.nextDueOn == null
 
         // Same delete-flush-insert order as ExpenseService.update, for the same UNIQUE constraint.
         billPartRepository.deleteAll(billPartRepository.findByBillIdOrderById(billId))
@@ -104,12 +110,17 @@ class BillService(
         bill.endDate = request.endDate
         bill.updatedAt = clock.instant()
 
-        if (bill.pausedReason == BillPauseReason.MEMBER_LEFT) {
+        when {
             // The splitter just checked that everyone on the bill is an active member again.
-            restart(bill)
-        } else {
+            bill.pausedReason == BillPauseReason.MEMBER_LEFT -> restart(bill)
+            // A bill that had ended and got a later end date continues from today. Continuing from where
+            // it stopped would bill every month in the gap at once, like resuming after a pause would.
+            hadEnded && bill.pausedReason == null -> {
+                skipMissed(bill)
+                runner.catchUp(bill)
+            }
             // Re-apply the (possibly new) end date to the next occurrence.
-            bill.moveTo(bill.occurrencesCreated)
+            else -> bill.moveTo(bill.occurrencesCreated)
         }
         return toResponses(groupId, listOf(bill)).single()
     }
@@ -144,11 +155,16 @@ class BillService(
     // afterwards: pausing means "we didn't pay this". Today's occurrence is created right away.
     private fun restart(bill: RecurringBill) {
         bill.pausedReason = null
+        skipMissed(bill)
+        runner.catchUp(bill)
+    }
+
+    // Moves the schedule to the first occurrence that is today or later.
+    private fun skipMissed(bill: RecurringBill) {
         val today = today(bill.timeZone)
         var n = bill.occurrencesCreated
         while (bill.frequency.occurrence(bill.startDate, n).isBefore(today)) n++
         bill.moveTo(n)
-        runner.catchUp(bill)
     }
 
     // Locked like in RecurringBillRunner, so an edit and the hourly run never work on the bill at once.
