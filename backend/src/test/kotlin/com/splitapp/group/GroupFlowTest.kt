@@ -43,6 +43,19 @@ class GroupFlowTest(
     }
 
     @Test
+    fun `the group list shows each group's own member count`() {
+        val ceyda = newUser()
+        val big = ceyda.createGroup("B big")
+        ceyda.createGroup("A small")
+        repeat(2) { newUser().join(ceyda, big) }
+
+        ceyda.call("GET", "/groups").andExpect {
+            jsonPath("$[*].name") { value(org.hamcrest.Matchers.contains("A small", "B big")) }
+            jsonPath("$[*].memberCount") { value(org.hamcrest.Matchers.contains(1, 3)) }
+        }
+    }
+
+    @Test
     fun `invalid group data is rejected`() {
         val ceyda = newUser()
         ceyda.call("POST", "/groups", """{"name":"  ","type":"HOUSEMATES"}""").andExpectError(400, "Group name must be 1-60 characters")

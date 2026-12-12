@@ -169,6 +169,21 @@ interface TaskRepository : JpaRepository<Task, Long> {
 
     fun findByGroupIdAndStatusOrderByDueOnDescIdDesc(groupId: Long, status: TaskStatus, pageable: Pageable): Slice<Task>
 
+    // "mine" for finished tasks = the ones I did; for missed tasks = the turns I missed.
+    fun findByGroupIdAndStatusAndCompletedByMemberOrderByCompletedAtDescIdDesc(
+        groupId: Long,
+        status: TaskStatus,
+        completedByMember: Long,
+        pageable: Pageable,
+    ): Slice<Task>
+
+    fun findByGroupIdAndStatusAndAssigneeMemberOrderByDueOnDescIdDesc(
+        groupId: Long,
+        status: TaskStatus,
+        assigneeMember: Long,
+        pageable: Pageable,
+    ): Slice<Task>
+
     fun findByChoreIdAndStatus(choreId: Long, status: TaskStatus): List<Task>
 
     fun findByGroupIdAndAssigneeMemberAndStatus(groupId: Long, assigneeMember: Long, status: TaskStatus): List<Task>

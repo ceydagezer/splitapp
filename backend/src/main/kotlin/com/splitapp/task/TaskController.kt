@@ -29,7 +29,8 @@ class TaskController(private val taskService: TaskService) {
     fun create(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: Long, @Valid @RequestBody request: TaskRequest): TaskResponse =
         taskService.create(groupId, jwt.userId(), request)
 
-    // ?status=OPEN|DONE|MISSED (default OPEN) &mine=true (open tasks assigned to me) &page=0&size=20
+    // ?status=OPEN|DONE|MISSED (default OPEN) &page=0&size=20
+    // &mine=true: open tasks assigned to me / tasks I finished / turns I missed
     @GetMapping
     fun list(
         @AuthenticationPrincipal jwt: Jwt,

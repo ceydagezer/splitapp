@@ -11,10 +11,14 @@ import org.springframework.data.domain.Pageable
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 // Three housemates share expenses through the real API. Amounts are in kuruş: 10000 = 100.00 TL.
+// Dates are relative to today, so they always pass the "last 5 years" rule (requireSensibleDate)
+// whatever year the tests run in.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -26,13 +30,17 @@ class FinanceFlowTest(
     @Autowired private val settlementRepository: SettlementRepository,
 ) : ApiFlowTest(mockMvc) {
 
+    private val today: LocalDate = LocalDate.now(ZoneOffset.UTC)
+
+    private fun daysAgo(days: Long) = today.minusDays(days).toString()
+
     private fun expense(
         amount: Long,
         paidBy: String,
         parts: String,
         type: String = "EQUAL",
         description: String = "Market",
-        date: String = "2026-12-10",
+        date: String = daysAgo(2),
     ) = """{"description":"$description","amount":$amount,"category":"GROCERIES","date":"$date",""" +
         """"paidBy":$paidBy,"split":{"type":"$type","parts":$parts}}"""
 
@@ -49,7 +57,7 @@ class FinanceFlowTest(
             .associate { (it["memberId"] as Number).toLong() to (it["net"] as Number).toLong() }
 
     private fun payment(from: Long, to: Long, amount: Long) =
-        """{"fromMemberId":$from,"toMemberId":$to,"amount":$amount,"date":"2026-12-11"}"""
+        """{"fromMemberId":$from,"toMemberId":$to,"amount":$amount,"date":"${daysAgo(1)}"}"""
 
     // --- splitting ---
 
@@ -311,7 +319,7 @@ class FinanceFlowTest(
     @Test
     fun `expenses are listed newest first, page by page`() {
         val h = House()
-        listOf("2026-12-01" to "Old", "2026-12-09" to "New", "2026-12-05" to "Middle").forEach { (date, name) ->
+        listOf(daysAgo(11) to "Old", daysAgo(3) to "New", daysAgo(7) to "Middle").forEach { (date, name) ->
             h.ceyda.add(h.expenses, expense(100, paidBy(h.c), members(h.c), description = name, date = date))
         }
 

@@ -66,8 +66,6 @@ class ShoppingItem(
 
 interface ShoppingItemRepository : JpaRepository<ShoppingItem, Long> {
 
-    fun findByIdAndGroupId(id: Long, groupId: Long): ShoppingItem?
-
     fun findByGroupIdAndStatus(groupId: Long, status: ShoppingStatus): List<ShoppingItem>
 
     fun findByGroupIdAndStatusOrderByBoughtAtDescIdDesc(groupId: Long, status: ShoppingStatus, pageable: Pageable): Slice<ShoppingItem>

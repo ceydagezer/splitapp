@@ -149,6 +149,25 @@ class TaskFlowTest(
     }
 
     @Test
+    fun `mine means assigned to me, done by me, or missed by me`() {
+        val h = House()
+        h.ceyda.add(h.chores, chore(listOf(h.c, h.a, h.y)))
+        val ceydasTask = h.ceyda.openTasks(h.tasks).single()["id"]
+        h.ayse.call("POST", "${h.tasks}/$ceydasTask/complete").andExpect { status { isOk() } } // Ayşe helps out
+        setNow("2027-01-11T09:00:00Z")
+        runner.runDue() // Ali's turn...
+        setNow("2027-01-18T09:00:00Z")
+        runner.runDue() // ...missed; now Ayşe's
+
+        assertEquals(1, h.ayse.openTasks(h.tasks, "&mine=true").size)
+        assertEquals(0, h.ceyda.openTasks(h.tasks, "&mine=true").size)
+        h.ayse.call("GET", "${h.tasks}?status=DONE&mine=true").andExpect { jsonPath("$.items.length()") { value(1) } }
+        h.ceyda.call("GET", "${h.tasks}?status=DONE&mine=true").andExpect { jsonPath("$.items.length()") { value(0) } }
+        h.ali.call("GET", "${h.tasks}?status=MISSED&mine=true").andExpect { jsonPath("$.items.length()") { value(1) } }
+        h.ayse.call("GET", "${h.tasks}?status=MISSED&mine=true").andExpect { jsonPath("$.items.length()") { value(0) } }
+    }
+
+    @Test
     fun `after a few days without a run, only today's task is created`() {
         val h = House()
         h.ceyda.add(h.chores, chore(listOf(h.c, h.a), frequency = "DAILY", title = "Bulaşık"))

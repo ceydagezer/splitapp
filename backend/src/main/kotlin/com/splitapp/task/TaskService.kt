@@ -49,17 +49,27 @@ class TaskService(
         return task.toResponse(directory.names(groupId))
     }
 
-    // status OPEN (default): soonest due first; mine = only tasks assigned to me.
-    // DONE: most recently finished first. MISSED: most recent due date first.
+    // OPEN (default): soonest due first. DONE: most recently finished first. MISSED: most recent due date first.
+    // mine = open tasks assigned to me / tasks I finished / turns I missed.
     @Transactional(readOnly = true)
     fun list(groupId: Long, userId: Long, status: TaskStatus, mine: Boolean, page: Int, size: Int): PageResponse<TaskResponse> {
-        val me = access.requireMember(groupId, userId)
+        val me = checkNotNull(access.requireMember(groupId, userId).id)
         val pageable = pageRequest(page, size)
-        val slice: Slice<Task> = when {
-            status == TaskStatus.OPEN && mine -> taskRepository.findOpenAssignedTo(groupId, checkNotNull(me.id), pageable)
-            status == TaskStatus.OPEN -> taskRepository.findOpen(groupId, pageable)
-            status == TaskStatus.DONE -> taskRepository.findByGroupIdAndStatusOrderByCompletedAtDescIdDesc(groupId, status, pageable)
-            else -> taskRepository.findByGroupIdAndStatusOrderByDueOnDescIdDesc(groupId, status, pageable)
+        val slice: Slice<Task> = when (status) {
+            TaskStatus.OPEN ->
+                if (mine) taskRepository.findOpenAssignedTo(groupId, me, pageable) else taskRepository.findOpen(groupId, pageable)
+            TaskStatus.DONE ->
+                if (mine) {
+                    taskRepository.findByGroupIdAndStatusAndCompletedByMemberOrderByCompletedAtDescIdDesc(groupId, status, me, pageable)
+                } else {
+                    taskRepository.findByGroupIdAndStatusOrderByCompletedAtDescIdDesc(groupId, status, pageable)
+                }
+            TaskStatus.MISSED ->
+                if (mine) {
+                    taskRepository.findByGroupIdAndStatusAndAssigneeMemberOrderByDueOnDescIdDesc(groupId, status, me, pageable)
+                } else {
+                    taskRepository.findByGroupIdAndStatusOrderByDueOnDescIdDesc(groupId, status, pageable)
+                }
         }
         val names = directory.names(groupId)
         return PageResponse(slice.content.map { it.toResponse(names) }, slice.number, slice.hasNext())

@@ -120,9 +120,9 @@ class RecurringBillRunner(
 }
 
 // Runs the bills every hour (first time one minute after startup). Switched off in tests with
-// splitapp.billing.scheduler-enabled=false; tests call RecurringBillRunner.runDue() themselves.
+// splitapp.scheduler.enabled=false; tests call RecurringBillRunner.runDue() themselves.
 @Component
-@ConditionalOnProperty(name = ["splitapp.billing.scheduler-enabled"], havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = ["splitapp.scheduler.enabled"], havingValue = "true", matchIfMissing = true)
 class RecurringBillScheduler(private val runner: RecurringBillRunner) {
     private val log = LoggerFactory.getLogger(javaClass)
 

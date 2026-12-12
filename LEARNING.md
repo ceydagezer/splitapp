@@ -464,6 +464,26 @@ test: `web/ApiDocsTest.kt`.
 
 ---
 
+## Aşama 11.2 — İkinci kod incelemesi
+
+| # | Sorun | Düzeltme |
+|---|---|---|
+| 1 | Aşama 9.1'deki kilit düzeltmesi yarım kalmıştı: harcama/ödeme **eklerken** üyeler kilitleniyordu ama **silerken** kilitlenmiyordu. Silme de bakiyeyi değiştirdiği için biri sıfır görünen bakiyeyle ayrılıp borçlu kalabiliyordu | `ExpenseService.delete` ve `SettlementService.delete` da aynı kilidi alıyor |
+| 2 | `FinanceFlowTest` gerçek saati kullanırken sabit tarihler içeriyordu ("2026-12-10"). "En fazla 5 yıl önce" kuralı yüzünden Aralık 2031'de kendiliğinden kırılacaktı | Tarihler bugüne göre hesaplanıyor (`daysAgo(2)`) |
+| 3 | `mine=true` sadece açık görevlerde çalışıyor, diğerlerinde sessizce yok sayılıyordu | Yapılmışlarda "benim yaptıklarım", kaçırılmışlarda "benim kaçırdıklarım" |
+| 4 | `splitapp.billing.scheduler-enabled` ev işlerini de kontrol ediyordu (yanıltıcı ad) | `splitapp.scheduler.enabled` |
+| 5 | Grup listesi her grup için 2 ek sorgu atıyordu (N+1 problemi, 30 grupta 61 sorgu) | Toplam 3 sorgu (`countActiveByGroupIds`, tek `GROUP BY`) |
+| 6–7 | Kullanılmayan bir sorgu ve testte bir kopya yardımcı fonksiyon | Silindi |
+| 8 | `PROJECT_CONTEXT.md` 4. aşamada kalmıştı ve yanlış bilgi veriyordu | Güncel belgelere yönlendiren bir nota çevrildi |
+
+**Düzeltirken öğrenilen ders (2. madde):** ilk denemede test saatini sabitledim ("bugün 09:00"). Testlerin hepsi 401
+verdi. Sebebi: access token'lar test saatiyle (09:00, 15 dk geçerli) üretiliyor, ama token doğrulaması gerçek sistem
+saatini kullanıyor (o an 14:20). Token'lar daha doğarken süresi dolmuş oluyordu. Fatura ve görev testlerinde
+saat **gelecekte** olduğu için bu sorun görünmemişti. Doğru çözüm saati sabitlemek değil, tarihleri bugüne göre
+hesaplamaktı. **Genel kural:** bir testin sonucu, testin hangi gün çalıştığına bağlı olmamalı.
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
 - **Backend 2. aşama tamamlandı.** Bilinçli olarak ertelenenler: envanter ("evde ne var"), grup başına birden fazla

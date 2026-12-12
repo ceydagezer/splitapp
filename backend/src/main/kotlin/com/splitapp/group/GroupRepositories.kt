@@ -8,6 +8,8 @@ import java.time.Instant
 
 interface GroupRepository : JpaRepository<Group, Long>
 
+data class GroupMemberCount(val groupId: Long, val count: Long)
+
 interface GroupMemberRepository : JpaRepository<GroupMember, Long> {
 
     fun findByGroupIdAndUserId(groupId: Long, userId: Long): GroupMember?
@@ -21,6 +23,13 @@ interface GroupMemberRepository : JpaRepository<GroupMember, Long> {
     fun countByGroupIdAndStatus(groupId: Long, status: MemberStatus): Long
 
     fun countByUserIdAndStatus(userId: Long, status: MemberStatus): Long
+
+    // Active member counts of several groups in one query.
+    @Query(
+        "select new com.splitapp.group.GroupMemberCount(m.groupId, count(m)) from GroupMember m " +
+            "where m.groupId in :groupIds and m.status = com.splitapp.group.MemberStatus.ACTIVE group by m.groupId",
+    )
+    fun countActiveByGroupIds(groupIds: Collection<Long>): List<GroupMemberCount>
 
     // Locks the group's membership rows, so two simultaneous changes (e.g. two admins removing the
     // last other admin, two joins hitting the member limit, or someone leaving while an expense with

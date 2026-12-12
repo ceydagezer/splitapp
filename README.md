@@ -16,13 +16,14 @@ SplitApp/
   docs/PLAY_STORE_CHECKLIST.md Google Play requirements (checked 2026-12-08) and manual steps
   LEARNING.md                  What was built in each stage, why, and which files to study (Turkish)
   LEARNING_NOTES.md            Earlier concept notes, stages 0-3 (Turkish)
-  PROJECT_CONTEXT.md           Earlier architecture notes (Turkish)
+  PROJECT_CONTEXT.md           Points to the documents above (Turkish)
 ```
 
 ## Tech stack
 
 Kotlin 2.3 · Java 21 · Spring Boot 4.1 · Spring Security (OAuth2 resource server, JWT) ·
-Spring Data JPA (Hibernate) · Bean Validation · Flyway · PostgreSQL 17 · Gradle (Kotlin DSL) · JUnit + MockMvc
+Spring Data JPA (Hibernate) · Bean Validation · Flyway · PostgreSQL 17 · springdoc-openapi (Swagger UI) ·
+Gradle (Kotlin DSL) · JUnit + MockMvc
 
 ## Running the backend locally
 
@@ -32,6 +33,7 @@ Requirements: JDK 21 and Docker Desktop.
 2. Start the server: `cd backend && ./gradlew bootRun`
    (or run `main` in `SplitAppApplication.kt` from IntelliJ IDEA)
 3. Check http://localhost:8080/health → `{"status":"ok"}`
+4. Try the API in the browser: http://localhost:8080/swagger-ui.html (sign up, press **Authorize**, paste the token)
 
 On first start, Flyway creates the tables from `backend/src/main/resources/db/migration`.
 Without `MAIL_HOST`, emails (verification and reset links) are printed to the log instead of sent.

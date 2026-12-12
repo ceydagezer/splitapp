@@ -93,7 +93,7 @@ class ChoreRunner(
 
 // Same schedule and switch as RecurringBillScheduler.
 @Component
-@ConditionalOnProperty(name = ["splitapp.billing.scheduler-enabled"], havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = ["splitapp.scheduler.enabled"], havingValue = "true", matchIfMissing = true)
 class ChoreScheduler(private val runner: ChoreRunner) {
     private val log = LoggerFactory.getLogger(javaClass)
 

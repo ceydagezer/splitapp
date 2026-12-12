@@ -83,6 +83,8 @@ class SettlementService(
         val settlement = settlementRepository.findByIdAndGroupId(settlementId, groupId)
             ?: throw NotFoundException("Payment not found")
         requireCanChange(settlement.createdByMember, me)
+        // Same lock as when recording a payment: deleting one changes two balances.
+        memberRepository.lockAllForGroup(groupId)
         settlementRepository.delete(settlement)
     }
 

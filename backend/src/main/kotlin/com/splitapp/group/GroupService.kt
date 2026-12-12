@@ -31,19 +31,27 @@ class GroupService(
         return detail(groupId, userId)
     }
 
+    // Three queries in total however many groups (memberships, their groups, member counts), instead of
+    // two extra queries per group (the "N+1" problem). This is one of the first screens the app opens.
     @Transactional(readOnly = true)
-    fun listMine(userId: Long): List<GroupSummary> =
-        memberRepository.findByUserIdAndStatus(userId, MemberStatus.ACTIVE).map { member ->
-            val group = groupRepository.findById(member.groupId).orElseThrow()
+    fun listMine(userId: Long): List<GroupSummary> {
+        val memberships = memberRepository.findByUserIdAndStatus(userId, MemberStatus.ACTIVE)
+        if (memberships.isEmpty()) return emptyList()
+        val groupIds = memberships.map { it.groupId }
+        val groups = groupRepository.findAllById(groupIds).associateBy { it.id }
+        val counts = memberRepository.countActiveByGroupIds(groupIds).associate { it.groupId to it.count }
+        return memberships.map { member ->
+            val group = groups.getValue(member.groupId)
             GroupSummary(
                 id = member.groupId,
                 name = group.name,
                 type = group.type,
                 currency = group.currency,
                 myRole = member.role,
-                memberCount = memberRepository.countByGroupIdAndStatus(member.groupId, MemberStatus.ACTIVE),
+                memberCount = counts[member.groupId] ?: 0,
             )
         }.sortedBy { it.name.lowercase() }
+    }
 
     @Transactional(readOnly = true)
     fun detail(groupId: Long, userId: Long): GroupDetail {

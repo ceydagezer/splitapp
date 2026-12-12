@@ -9,6 +9,7 @@ import com.splitapp.common.requireUnderHourlyLimit
 import com.splitapp.group.GroupAccess
 import com.splitapp.group.GroupMember
 import com.splitapp.group.GroupMemberDirectory
+import com.splitapp.group.GroupMemberRepository
 import com.splitapp.group.GroupRepository
 import com.splitapp.group.MemberRef
 import com.splitapp.group.requireCanChange
@@ -21,6 +22,7 @@ class ExpenseService(
     private val expenseRepository: ExpenseRepository,
     private val partRepository: ExpensePartRepository,
     private val groupRepository: GroupRepository,
+    private val memberRepository: GroupMemberRepository,
     private val splitter: ExpenseSplitter,
     private val directory: GroupMemberDirectory,
     private val access: GroupAccess,
@@ -108,6 +110,9 @@ class ExpenseService(
         val me = access.requireMember(groupId, userId)
         val expense = findExpense(groupId, expenseId)
         requireCanChange(expense.createdByMember, me)
+        // Deleting changes balances just like adding does, so it takes the same lock as GroupService.leave
+        // (see ExpenseSplitter): nobody can leave on a zero balance that this delete is about to change.
+        memberRepository.lockAllForGroup(groupId)
         // Its parts are deleted by the database (ON DELETE CASCADE).
         expenseRepository.delete(expense)
     }

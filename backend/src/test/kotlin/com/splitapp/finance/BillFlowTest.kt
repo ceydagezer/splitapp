@@ -55,9 +55,6 @@ class BillFlowTest(
         """"startDate":"$start","endDate":${end?.let { "\"$it\"" } ?: "null"},"paidBy":[{"memberId":$payer}],""" +
         """"split":{"type":"EQUAL","parts":[${sharers.joinToString(",") { """{"memberId":$it}""" }}]}}"""
 
-    private fun ApiFlowTest.Client.addBill(path: String, body: String): Long =
-        (call("POST", path, body).andExpect { status { isCreated() } }.body()["id"] as Number).toLong()
-
     private fun ApiFlowTest.Client.expenseDates(path: String): List<String> =
         (call("GET", "$path?size=100").body()["items"] as List<*>).map { (it as Map<*, *>)["date"] as String }
 
@@ -100,8 +97,8 @@ class BillFlowTest(
         // 21:30 UTC on Feb 27 = 00:30 on Feb 28 in Istanbul, but still 16:30 on Feb 27 in New York.
         setNow("2027-02-27T21:30:00Z")
 
-        h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a), start = "2027-02-28", description = "Istanbul"))
-        h.ali.addBill(h.bills, bill(h.a, listOf(h.c, h.a), start = "2027-02-28", description = "New York"))
+        h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a), start = "2027-02-28", description = "Istanbul"))
+        h.ali.add(h.bills, bill(h.a, listOf(h.c, h.a), start = "2027-02-28", description = "New York"))
         h.ceyda.call("GET", h.expenses).andExpect { jsonPath("$.items[*].description") { value(contains("Istanbul")) } }
 
         setNow("2027-02-28T05:00:00Z") // midnight in New York
@@ -111,7 +108,7 @@ class BillFlowTest(
     @Test
     fun `an end date stops the bill`() {
         val h = House()
-        val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a), frequency = "WEEKLY", end = "2027-02-14"))
+        val id = h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a), frequency = "WEEKLY", end = "2027-02-14"))
 
         setNow("2027-03-15T09:00:00Z")
         assertEquals(2, runner.runDue()) // Feb 7 and Feb 14
@@ -123,7 +120,7 @@ class BillFlowTest(
     @Test
     fun `extending a bill that has ended continues from today, without billing the gap`() {
         val h = House()
-        val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a), frequency = "WEEKLY", end = "2027-02-14"))
+        val id = h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a), frequency = "WEEKLY", end = "2027-02-14"))
         setNow("2027-03-15T09:00:00Z")
         assertEquals(2, runner.runDue())
         h.ceyda.call("GET", "${h.bills}/$id").andExpect { jsonPath("$.nextDueOn") { value(nullValue()) } }
@@ -138,7 +135,7 @@ class BillFlowTest(
     fun `the leftover kurus goes to a different person each month`() {
         val h = House()
         // 1,000.00 TL / 3 = 333.33 + 1 kuruş left over every month.
-        h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a, h.y), amount = 100_000))
+        h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a, h.y), amount = 100_000))
         setNow("2027-03-31T09:00:00Z")
         assertEquals(2, runner.runDue())
 
@@ -151,7 +148,7 @@ class BillFlowTest(
     @Test
     fun `a group can have at most 100 recurring bills`() {
         val h = House()
-        repeat(100) { h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c), start = "2027-02-15")) }
+        repeat(100) { h.ceyda.add(h.bills, bill(h.c, listOf(h.c), start = "2027-02-15")) }
         h.ali.call("POST", h.bills, bill(h.a, listOf(h.a), start = "2027-02-15"))
             .andExpectError(409, "A group can have at most 100 recurring bills")
     }
@@ -159,7 +156,7 @@ class BillFlowTest(
     @Test
     fun `months that fall into a pause are skipped, not billed later`() {
         val h = House()
-        val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a)))
+        val id = h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a)))
         h.ceyda.call("POST", "${h.bills}/$id/pause").andExpect { jsonPath("$.pausedReason") { value("BY_USER") } }
 
         setNow("2027-03-15T09:00:00Z")
@@ -174,7 +171,7 @@ class BillFlowTest(
     @Test
     fun `a bill waits when someone on it leaves the group, until it is edited`() {
         val h = House()
-        val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a, h.y), start = "2027-02-01"))
+        val id = h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a, h.y), start = "2027-02-01"))
         h.ali.call("POST", "/groups/${h.groupId}/leave").andExpect { status { isNoContent() } }
 
         setNow("2027-02-01T09:00:00Z")
@@ -203,7 +200,7 @@ class BillFlowTest(
     fun `permissions and validation`() {
         val h = House()
         val outsider = newUser()
-        val id = h.ali.addBill(h.bills, bill(h.a, listOf(h.a, h.y), start = "2027-02-01"))
+        val id = h.ali.add(h.bills, bill(h.a, listOf(h.a, h.y), start = "2027-02-01"))
 
         outsider.call("GET", h.bills).andExpectError(404, "Group not found")
         h.ayse.call("PUT", "${h.bills}/$id", bill(h.a, listOf(h.a), start = "2027-02-01"))
@@ -225,7 +222,7 @@ class BillFlowTest(
     @Test
     fun `deleting a bill keeps the expenses it already created`() {
         val h = House()
-        val id = h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a)))
+        val id = h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a)))
         h.ceyda.call("DELETE", "${h.bills}/$id").andExpect { status { isNoContent() } }
 
         // The database itself sets recurring_bill_id to NULL; make Hibernate forget its cached copies.
@@ -241,7 +238,7 @@ class BillFlowTest(
     @Test
     fun `the database refuses a second expense for the same occurrence`() {
         val h = House()
-        h.ceyda.addBill(h.bills, bill(h.c, listOf(h.c, h.a)))
+        h.ceyda.add(h.bills, bill(h.c, listOf(h.c, h.a)))
         val first = expenseRepository.findAll().first { it.groupId == h.groupId }
 
         // What a second server would do if layers 1 and 2 (lock + re-check) somehow failed.
