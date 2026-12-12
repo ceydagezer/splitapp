@@ -247,10 +247,77 @@ JPQL `select new ...` projeksiyonu (toplamları doğrudan küçük bir Kotlin s�
 
 ---
 
+## Aşama 9 — Tekrarlayan faturalar
+
+**Ne geliştirildi?** Kira, internet, abonelik gibi faturalar bir kez tanımlanıyor ("her ayın 1'i, 15.000 TL, Ceyda
+ödüyor, eşit bölünsün"). Vadesi gelen her tekrar **normal bir harcamaya** dönüşüyor, hem fatura oluşturulurken
+hem de saatte bir çalışan arka plan işiyle. Durdurma/devam ettirme, düzenleme, bitiş tarihi ve silme var.
+
+**Yeni kavramlar:**
+- **Zamanlanmış iş (`@Scheduled`):** şimdiye kadar her kod bir HTTP isteğiyle çalışıyordu. `RecurringBillScheduler`
+  ise kimse çağırmadan, sunucu açıldıktan 1 dakika sonra ve sonra saatte bir çalışıyor (`@EnableScheduling`
+  `AppConfig`'te). Testlerde kapalı (`application-test.yml`). Testler işi istedikleri anda kendileri çağırıyor.
+- **Saat dilimi:** "Ayın 1'i" İstanbul'da New York'tan 8 saat önce başlıyor. Fatura, oluşturan kişinin saat
+  dilimini saklıyor ve vadesi o dilimdeki "bugün"e göre geliyor. Testte aynı anda oluşturulan iki faturadan
+  İstanbul'daki hemen harcamaya dönüşüyor, New York'taki dönüşmüyor.
+- **Ay sonu tarihleri:** n. tekrar her zaman **başlangıçtan** sayılıyor: `start.plusMonths(n)`. Bir öncekinden
+  sayılsaydı 31 Ocak → 28 Şubat → 28 Mart → 28 Nisan... diye kayardı. Başlangıçtan sayınca 31 Ocak → 28 Şubat →
+  31 Mart → 30 Nisan oluyor. 29 Şubat'ta başlayan yıllık fatura diğer yıllarda 28 Şubat'a düşüyor.
+
+**En önemli konu: aynı ay iki kez faturalanmamalı (idempotency).** Sunucu çökebilir, yeniden başlayabilir veya
+ileride iki sunucu aynı anda çalışabilir. Üç katmanlı koruma var:
+1. **Satır kilidi** (`SELECT ... FOR UPDATE`, `RecurringBillRepository.lockById`). Aynı faturayı işleyen ikinci
+   sunucu, birincisi bitene kadar bekliyor.
+2. **Kilitten sonra tekrar okuma.** İkinci sunucu kilidi aldığında takvim zaten ilerlemiş, vadesi gelmiş bir şey
+   yok.
+3. **Veritabanı kısıtı** `UNIQUE (recurring_bill_id, bill_occurrence)`. Yukarıdakiler bir hata yüzünden atlansa
+   bile veritabanı ikinci kopyayı reddediyor. Bunu doğrudan deneyen bir test var. Anahtar olarak tarih değil
+   **tekrar numarası** kullanılıyor: kullanıcı harcamanın tarihini değiştirebilir ama tekrar numarasını değiştiremez.
+
+Harcamanın oluşturulması ve takvimin ilerlemesi **aynı transaction'da**: ya ikisi de oluyor ya hiçbiri.
+
+**Diğer kararlar:**
+- **Fatura başına ayrı transaction (`TransactionTemplate`):** bozuk tek bir fatura loglanıp geri alınıyor, diğer
+  herkesin kirası yine oluşuyor. Neden `@Transactional` değil? Spring bu anotasyonu bir *proxy* üzerinden
+  uygular. Aynı sınıfın içinden çağrılan metotta proxy atlanır ve anotasyon hiçbir şey yapmaz (klasik bir Spring
+  tuzağı). `TransactionTemplate` transaction'ı açıkça, kod içinde açıyor.
+- **Sunucu kapalı kaldıysa yetişme:** iki ay kapalı kaldıysa iki harcama birden oluşuyor (çalışma başına en fazla 24).
+- **Duraklatılan aylar sonradan faturalanmıyor.** "Durdurduk" demek "o ay ödemedik" demek. Devam edince takvim
+  bugünden sonraki ilk tekrara atlıyor.
+- **Ayrılan üye:** faturadaki biri gruptan ayrıldıysa fatura onun adına borç yazmıyor, kendini `MEMBER_LEFT` ile
+  durduruyor. Kişi faturadan çıkarılıp düzenlenince kendiliğinden yeniden başlıyor.
+- **Sıklık ve başlangıç tarihi değiştirilemez:** bunlar değişirse eski tekrar numaraları anlamını yitirir. Yeni
+  fatura oluşturmak daha güvenli ve anlaşılır.
+- **Ortak kurallar tek yerde (`ExpenseSplitter`):** "ödenenler toplama eşit mi, herkes üye mi, yüzdeler 100 mü"
+  kontrolleri `ExpenseService`'ten ayrı bir bileşene taşındı. Harcama da fatura da aynı kodu kullanıyor.
+  Faturalarda gruptan ayrılmış kişiler hiç kabul edilmiyor, çünkü fatura geleceğe borç yazıyor.
+
+**Testlerde zaman yolculuğu (`support/MutableClock.kt`):** projenin baştan beri `Instant.now()` yerine Spring'den
+bir `Clock` istemesinin karşılığını burada aldık. Test, saati 31 Ocak 2027'ye kuruyor, sonra "şimdi 28 Şubat"
+diyerek ileri alıyor. Üretim kodu farkı anlamıyor. Access token doğrulaması gerçek sistem saatini kullandığı
+için saati ileri almak test kullanıcılarının oturumunu bozmuyor.
+
+**Veri akışı (saatlik çalışma):**
+```
+RecurringBillScheduler (saatte bir)
+ → findDueIds(UTC bugün + 1 gün)            aday faturalar (en ileri saat dilimi UTC+14)
+ → her fatura için ayrı transaction:
+     lockById (FOR UPDATE) → faturanın saat dilimine göre "bugün"
+     → vadesi geldikçe: herkes hâlâ üye mi? (değilse MEMBER_LEFT) → Expense + ExpensePart'lar
+       (recurring_bill_id, bill_occurrence) → moveTo(n+1) (bitiş tarihini geçtiyse next_due_on = NULL)
+ → commit
+```
+
+**İncele:** `finance/BillEntities.kt` (`BillFrequency.occurrence`, `moveTo`) → `finance/RecurringBillRunner.kt`
+(üç katmanlı koruma) → `finance/BillService.kt` (`restart`) → `finance/ExpenseSplitter.kt` →
+`db/migration/V6__create_recurring_bills.sql` → test: `BillFlowTest.kt`, `support/MutableClock.kt`.
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
-- **Backend 2. aşamanın kalanı:** tekrarlayan faturalar (kira, internet: her ay otomatik harcama), çoklu para
-  birimi (şu an her grup tek para biriminde), harcama geçmişi/aktivite akışı, görevler, alışveriş listesi.
+- **Backend 2. aşamanın kalanı:** görevler, alışveriş listesi. Finans tarafında çoklu para birimi (şu an her grup
+  tek para biriminde) ve harcama geçmişi/aktivite akışı.
 - **Finans tarafında bilinçli olarak ertelenenler:** aynı harcamayı iki kişi aynı anda düzenlerse sonuncusu
   kazanır (`@Version` ile iyimser kilit eklenebilir). Ödemeyi karşı tarafın onaylaması yok. Silinen harcama geri
   alınamıyor.

@@ -53,6 +53,22 @@ class MoneyMathTest {
         }
     }
 
+    // --- BillFrequency ---
+
+    @Test
+    fun `monthly bills started on the 31st return to the 31st`() {
+        val start = java.time.LocalDate.parse("2027-01-31")
+        val dates = (0..4).map { BillFrequency.MONTHLY.occurrence(start, it).toString() }
+        assertEquals(listOf("2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"), dates)
+    }
+
+    @Test
+    fun `yearly bills on February 29 fall on the 28th in other years`() {
+        val start = java.time.LocalDate.parse("2028-02-29")
+        val dates = (0..4).map { BillFrequency.YEARLY.occurrence(start, it).toString() }
+        assertEquals(listOf("2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"), dates)
+    }
+
     // --- DebtSimplifier ---
 
     @Test

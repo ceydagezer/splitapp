@@ -4,6 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.scheduling.annotation.EnableScheduling
 import java.time.Clock
 
 // General settings under `splitapp` in application.yml.
@@ -19,6 +20,8 @@ data class AppProperties(
 
 @Configuration
 @EnableConfigurationProperties(AppProperties::class)
+// Lets @Scheduled methods run (the hourly recurring bill run).
+@EnableScheduling
 class AppConfig {
 
     // Code asks for a Clock instead of calling Instant.now() directly,

@@ -65,6 +65,33 @@ class SettlementRequest(
     val note: String? = note?.trim()?.ifEmpty { null }
 }
 
+// A recurring bill: the same fields as an expense, plus a schedule. Example, rent on the 1st of every month:
+// {..."frequency":"MONTHLY","startDate":"2027-01-01"}   (endDate: optional last possible due date)
+// frequency and startDate are fixed once the bill exists; to change them, create a new bill.
+class BillRequest(
+    description: String,
+    @field:Min(1, message = AMOUNT_MESSAGE)
+    @field:Max(MAX_AMOUNT, message = AMOUNT_MESSAGE)
+    val amount: Long,
+    val category: ExpenseCategory = ExpenseCategory.OTHER,
+    note: String? = null,
+    @field:Size(min = 1, max = MAX_GROUP_MEMBERS, message = "Choose who paid")
+    @field:Valid
+    val paidBy: List<PayerInput>,
+    @field:Valid
+    val split: SplitInput,
+    val frequency: BillFrequency,
+    val startDate: LocalDate,
+    val endDate: LocalDate? = null,
+) {
+    @NotBlank(message = "Description must be 1-100 characters")
+    @Size(max = 100, message = "Description must be 1-100 characters")
+    val description: String = description.trim()
+
+    @Size(max = 500, message = "Note can be at most 500 characters")
+    val note: String? = note?.trim()?.ifEmpty { null }
+}
+
 // --- responses ---
 
 data class MemberRef(val memberId: Long, val name: String)
@@ -87,6 +114,30 @@ data class ExpenseResponse(
     val split: List<ShareLine>,
     // What this expense means for the caller: > 0 they lent money, < 0 they borrowed, 0 not involved.
     val myNet: Long,
+    // Which recurring bill created this expense; null when it was added by hand.
+    val recurringBillId: Long?,
+    val createdBy: MemberRef,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+data class BillResponse(
+    val id: Long,
+    val description: String,
+    val amount: Long,
+    val currency: String,
+    val category: ExpenseCategory,
+    val note: String?,
+    val splitType: SplitType,
+    val paidBy: List<PaidLine>,
+    val split: List<ShareLine>,
+    val frequency: BillFrequency,
+    val startDate: LocalDate,
+    val endDate: LocalDate?,
+    // null when the bill has ended.
+    val nextDueOn: LocalDate?,
+    // null while running.
+    val pausedReason: BillPauseReason?,
     val createdBy: MemberRef,
     val createdAt: Instant,
     val updatedAt: Instant,

@@ -4,3 +4,8 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/splitapp_test
+
+splitapp:
+  billing:
+    # Tests run recurring bills themselves (RecurringBillRunner.runDue) at the moment they choose.
+    scheduler-enabled: false

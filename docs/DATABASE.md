@@ -10,6 +10,7 @@ Hibernate sadece kontrol eder (`ddl-auto: validate`). Uygulanmış bir migration
 | `V3__user_profile_and_account_tokens.sql` | `users`'a profil/tercih sütunları, `account_tokens` |
 | `V4__create_groups.sql` | `groups`, `group_members`, `group_invites` |
 | `V5__create_expenses_and_settlements.sql` | `expenses`, `expense_parts`, `settlements` |
+| `V6__create_recurring_bills.sql` | `recurring_bills`, `recurring_bill_parts`, `expenses`'a `recurring_bill_id` + `bill_occurrence` |
 
 ## İlişkiler
 
@@ -24,6 +25,9 @@ groups 1──* expenses             (ON DELETE CASCADE)
 expenses 1──* expense_parts      (ON DELETE CASCADE)
 group_members 1──* expense_parts / settlements (from, to) / expenses.created_by_member
 groups 1──* settlements          (ON DELETE CASCADE)
+groups 1──* recurring_bills      (ON DELETE CASCADE)
+recurring_bills 1──* recurring_bill_parts (ON DELETE CASCADE)
+recurring_bills 1──* expenses    (ON DELETE SET NULL: fatura silinince oluşmuş harcamalar kalır)
 ```
 
 Para tutan sütunlar ve kişiye işaret eden sütunlar hakkında iki kural:
@@ -84,6 +88,23 @@ NULL = kişi sadece ödedi, bölüşüme dahil değil). Bir satır hem ödeyen h
 Kurallar: `paid ≥ 0`, `owed ≥ 0`, `UNIQUE (expense_id, member_id)`. Σpaid = Σowed = `expenses.amount` kuralını
 `ExpenseService` kaydetmeden önce kontrol eder.
 
+Faturadan oluşan harcamalarda ayrıca `recurring_bill_id` ve `bill_occurrence` (faturanın kaçıncı tekrarı, 0'dan
+başlar) dolu. **`UNIQUE (recurring_bill_id, bill_occurrence)`**: aynı tekrar iki kez harcamaya dönüşemez.
+Elle eklenen harcamalarda ikisi de NULL (NULL'lar çakışmaz).
+
+## recurring_bills
+Tekrarlayan fatura (kira, internet...). Harcamayla aynı alanlar (`description`, `amount`, `currency`, `category`,
+`split_type`, `note`) + takvim: `frequency` (WEEKLY/MONTHLY/YEARLY), `start_date`, `end_date` (NULL = süresiz),
+`time_zone` (oluşturanın saat dilimi; "bugün" buna göre), `occurrences_created` (oluşturulmuş tekrar sayısı =
+sıradaki tekrarın numarası), `next_due_on` (NULL = bitti), `paused_reason` (NULL = çalışıyor, BY_USER, MEMBER_LEFT),
+`created_by_member`, `created_at`, `updated_at`. CHECK: `end_date ≥ start_date`.
+n. tekrarın tarihi = `start_date + n × (hafta/ay/yıl)`. Her zaman başlangıçtan sayılır (31 Ocak → 28 Şubat → 31 Mart).
+Kısmi indeks `(next_due_on) WHERE paused_reason IS NULL`: saatlik çalışmanın "hangi faturalar vadesi geldi?" sorusu.
+
+## recurring_bill_parts
+Faturanın kişi başı satırları, `expense_parts` ile aynı sütunlar (`paid`, `owed`, `split_value`).
+Her tekrarda olduğu gibi `expense_parts`'a kopyalanır. `UNIQUE (bill_id, member_id)`.
+
 ## settlements
 İki üye arasındaki ödeme ("Ali, Ayşe'ye 150 TL ödedi"). `group_id`, `from_member`, `to_member`, `amount` (CHECK > 0),
 `currency`, `paid_on`, `note` (≤200), `created_by_member`, `created_at`. CHECK: `from_member <> to_member`.
@@ -92,5 +113,5 @@ Kurallar: `paid ≥ 0`, `owed ≥ 0`, `UNIQUE (expense_id, member_id)`. Σpaid =
 `net = Σpaid − Σowed + Σgönderilen − Σalınan` (üç `SUM ... GROUP BY` sorgusu).
 
 ## Planlanan (henüz yok)
-Tekrarlayan faturalar, görevler, alışveriş listesi ve envanter, bildirim cihaz kayıtları (FCM), dosya ekleri
+Görevler, alışveriş listesi ve envanter, bildirim cihaz kayıtları (FCM), dosya ekleri
 (fiş/dekont), engelleme ve içerik raporlama.

@@ -62,6 +62,14 @@ class Expense(
 
     @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant = createdAt
+
+    // Set when a recurring bill created this expense (see BillService). NULL for expenses added by hand.
+    @Column(name = "recurring_bill_id", updatable = false)
+    var recurringBillId: Long? = null
+
+    // Which occurrence of that bill (0 = the first). UNIQUE together with recurringBillId.
+    @Column(name = "bill_occurrence", updatable = false)
+    var billOccurrence: Int? = null
 }
 
 @Entity
