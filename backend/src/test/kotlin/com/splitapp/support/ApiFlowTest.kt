@@ -75,4 +75,27 @@ abstract class ApiFlowTest(protected val mockMvc: MockMvc) {
     protected fun Client.join(owner: Client, groupId: Long) {
         call("POST", "/invites/${owner.createInvite(groupId)}/accept").andExpect { status { isOk() } }
     }
+
+    // Creates a POST and returns the new record's id.
+    protected fun Client.add(path: String, body: String): Long =
+        (call("POST", path, body).andExpect { status { isCreated() } }.body()["id"] as Number).toLong()
+
+    // The usual cast: Ceyda (owner), Ali and Ayşe share a flat. c, a, y are their member ids.
+    protected inner class House {
+        val ceyda = newUser("Ceyda")
+        val ali = newUser("Ali")
+        val ayse = newUser("Ayşe")
+        val groupId = ceyda.createGroup("Kadıköy evi").also { id ->
+            ali.join(ceyda, id)
+            ayse.join(ceyda, id)
+        }
+        val c = ceyda.memberIdOf(groupId, ceyda.id)
+        val a = ceyda.memberIdOf(groupId, ali.id)
+        val y = ceyda.memberIdOf(groupId, ayse.id)
+        val expenses = "/groups/$groupId/expenses"
+        val settlements = "/groups/$groupId/settlements"
+        val bills = "/groups/$groupId/bills"
+        val tasks = "/groups/$groupId/tasks"
+        val chores = "/groups/$groupId/chores"
+    }
 }

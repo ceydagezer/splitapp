@@ -1,5 +1,6 @@
 package com.splitapp.finance
 
+import com.splitapp.common.PageResponse
 import com.splitapp.security.userId
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus

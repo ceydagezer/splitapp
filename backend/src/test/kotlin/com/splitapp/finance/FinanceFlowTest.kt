@@ -26,21 +26,6 @@ class FinanceFlowTest(
     @Autowired private val settlementRepository: SettlementRepository,
 ) : ApiFlowTest(mockMvc) {
 
-    private inner class House {
-        val ceyda = newUser("Ceyda")
-        val ali = newUser("Ali")
-        val ayse = newUser("Ayşe")
-        val groupId = ceyda.createGroup("Kadıköy evi").also { id ->
-            ali.join(ceyda, id)
-            ayse.join(ceyda, id)
-        }
-        val c = ceyda.memberIdOf(groupId, ceyda.id)
-        val a = ceyda.memberIdOf(groupId, ali.id)
-        val y = ceyda.memberIdOf(groupId, ayse.id)
-        val expenses = "/groups/$groupId/expenses"
-        val settlements = "/groups/$groupId/settlements"
-    }
-
     private fun expense(
         amount: Long,
         paidBy: String,
@@ -57,9 +42,6 @@ class FinanceFlowTest(
 
     private fun values(vararg parts: Pair<Long, Long>) =
         parts.joinToString(",", "[", "]") { """{"memberId":${it.first},"value":${it.second}}""" }
-
-    private fun ApiFlowTest.Client.add(path: String, body: String): Long =
-        (call("POST", path, body).andExpect { status { isCreated() } }.body()["id"] as Number).toLong()
 
     private fun ApiFlowTest.Client.nets(groupId: Long): Map<Long, Long> =
         (call("GET", "/groups/$groupId/balances").andExpect { status { isOk() } }.body()["members"] as List<*>)

@@ -6,6 +6,7 @@ import com.splitapp.common.ForbiddenException
 import com.splitapp.common.NotFoundException
 import com.splitapp.user.UserRepository
 import com.splitapp.user.toDto
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -17,6 +18,7 @@ class GroupService(
     private val userRepository: UserRepository,
     private val access: GroupAccess,
     private val exitChecks: List<MembershipExitCheck>,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
 
@@ -180,10 +182,13 @@ class GroupService(
         }
     }
 
+    // The single place where a membership ends (leave, removal, account deletion). Other modules
+    // react to the event, e.g. tasks assigned to this person become free for anyone to take.
     private fun deactivate(member: GroupMember, status: MemberStatus) {
         member.status = status
         member.leftAt = clock.instant()
         memberRepository.saveAndFlush(member)
+        events.publishEvent(MemberDeactivatedEvent(member.groupId, checkNotNull(member.id)))
     }
 
     private fun findActiveMember(groupId: Long, memberId: Long): GroupMember {

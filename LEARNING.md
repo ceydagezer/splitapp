@@ -19,7 +19,8 @@ Controller (HTTP)  →  Service (iş kuralları, @Transactional)  →  Repositor
 ```
 
 Paketler özelliğe göre ayrılmış: `auth` (giriş/oturum), `account` (doğrulama, şifre, silme), `user` (profil),
-`group` (gruplar, davetler), `finance` (harcamalar, ödemeler, bakiyeler), `security`, `mail`, `web` (e-posta
+`group` (gruplar, davetler), `finance` (harcamalar, ödemeler, bakiyeler, faturalar), `task` (görevler, sıralı
+ev işleri), `security`, `mail`, `web` (e-posta
 sayfaları), `common` (ortak parçalar).
 
 ---
@@ -341,9 +342,58 @@ anda belirli bir noktaya gelmesi gerekir, böyle bir test zamanlamaya bağlı ol
 
 ---
 
+## Aşama 10 — Görevler ve sırayla dönen ev işleri
+
+**Ne geliştirildi?**
+- **Görevler:** tek seferlik işler ("perdeyi tak"). İsteğe bağlı olarak birine atanıyor ve son tarih alıyor.
+  Herkes "yapıldı" diyebiliyor (bulaşığı çoğu zaman başkası yıkar) ve kimin yaptığı kaydediliyor. Liste en yakın
+  tarihten başlıyor, tarihsiz işler sonda.
+- **Sıralı ev işleri (chore):** "Çöpü her pazartesi çıkar: Ceyda → Ali → Ayşe". Saatlik çalışma vadesi gelen işi
+  sırası gelen kişiye görev olarak veriyor.
+- **Puan tablosu:** son 30 günde kim kaç iş yaptı, kim kaç sırasını kaçırdı. İleride sanal ev ve avatarlar
+  buradan beslenecek.
+
+**Neden bu yöntem?**
+- **Faturalarla aynı iskelet:** tekrar n = başlangıç + n gün/hafta/ay, satır kilidi, kilitten sonra tekrar okuma,
+  `UNIQUE (chore_id, chore_occurrence)`. Aşama 9'da kanıtladığımız deseni yeniden kullandık.
+- **Ama bir fark var: kaçan iş sonradan oluşturulmuyor.** Sunucu üç gün kapalı kaldıysa faturada üç ayın kirası
+  borç olarak yazılmalı, çünkü para gerçekten borçlanıldı. Dünün bulaşığı ise artık yıkanamaz. Bu yüzden yalnızca
+  bugünkü görev oluşuyor. Bir sonraki görev oluştuğunda hâlâ açık olan eski görev **MISSED** (kaçırıldı) oluyor.
+  Böylece açık işler üst üste birikmiyor ve kimin sırasını kaçırdığı görünüyor.
+- **Sıra göstergesi (`next_turn`):** sırayı `tekrar numarası % kişi sayısı` ile hesaplamak yerine "sıradaki kişinin
+  konumu" saklanıyor. Ayrılan biri atlanınca sıra adil biçimde bir sonrakine geçiyor. Sıra değiştirilince de
+  sıradaki kişi hâlâ listedeyse sıra yine onda kalıyor.
+- **Ayrılanlar atlanıyor:** sırası gelen kişi gruptan ayrıldıysa bir sonraki aktif kişiye geçiliyor. Sıradaki
+  herkes ayrıldıysa iş kendini durduruyor.
+- **Sıra değiş tokuşu ayrı bir özellik değil:** görevin atanan kişisi görevi başkasına devredebiliyor.
+  "Bu hafta sen çıkar, haftaya ben" böyle yapılıyor.
+- **"Yapıldı"yı geri almayı yalnızca yapan kişi ya da yönetici yapabiliyor.** Yoksa biri başkasının emeğini puan
+  tablosundan sessizce silebilirdi.
+
+**Yeni kavram: olaylar (events) ile gevşek bağlılık.** Biri gruptan ayrılınca açık görevleri boşa çıkmalı ("herkes
+yapabilir"). `GroupService` görevleri bilmiyor. Bir üyelik bittiğinde (ayrılma, çıkarılma, hesap silme)
+`MemberDeactivatedEvent` yayınlıyor, `TaskService.onMemberDeactivated` bu olayı dinliyor. Aşama 8'deki
+`MembershipExitCheck` ile karşılaştırınca:
+
+| | `MembershipExitCheck` (arayüz) | `MemberDeactivatedEvent` (olay) |
+|---|---|---|
+| Amaç | "Ayrılabilir mi?" diye sormak, gerekirse **engellemek** | "Ayrıldı" diye haber vermek, **tepki** vermek |
+| Ne zaman | İşlem yapılmadan önce | İşlem yapılırken (aynı transaction'da) |
+| Örnek | Borçlu kişi ayrılamaz | Ayrılanın görevleri boşa çıkar |
+
+**Ortak parçaların taşınması:** sayfalama (`PageResponse`), tarih ve saatlik limit kuralları `common/RecordRules.kt`'ye,
+"kim değiştirebilir" kuralı ve `MemberRef` `group` paketine taşındı. Görevler bunları `finance`'ten alsaydı iki
+alakasız modül birbirine bağlanırdı. Testlerdeki ortak "üç ev arkadaşı" kurulumu da `ApiFlowTest`'e taşındı.
+
+**İncele:** `task/ChoreRunner.kt` (`createDue`: sıra seçimi ve MISSED) → `task/TaskService.kt` (yetkiler, puan
+tablosu, olay dinleyicisi) → `task/ChoreService.kt` (sıra değişince sıradaki kişiyi korumak) →
+`db/migration/V7__create_tasks_and_chores.sql` → test: `TaskFlowTest.kt`.
+
+---
+
 ## Henüz yapılmayanlar (dürüst durum)
 
-- **Backend 2. aşamanın kalanı:** görevler, alışveriş listesi. Finans tarafında çoklu para birimi (şu an her grup
+- **Backend 2. aşamanın kalanı:** alışveriş listesi. Finans tarafında çoklu para birimi (şu an her grup
   tek para biriminde) ve harcama geçmişi/aktivite akışı.
 - **Finans tarafında bilinçli olarak ertelenenler:** aynı harcamayı iki kişi aynı anda düzenlerse sonuncusu
   kazanır (`@Version` ile iyimser kilit eklenebilir). Ödemeyi karşı tarafın onaylaması yok. Silinen harcama geri

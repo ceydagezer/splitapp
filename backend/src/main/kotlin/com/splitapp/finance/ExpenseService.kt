@@ -1,12 +1,17 @@
 package com.splitapp.finance
 
-import com.splitapp.common.ForbiddenException
+import com.splitapp.common.LIMIT_WINDOW
 import com.splitapp.common.NotFoundException
+import com.splitapp.common.PageResponse
+import com.splitapp.common.pageRequest
+import com.splitapp.common.requireSensibleDate
+import com.splitapp.common.requireUnderHourlyLimit
 import com.splitapp.group.GroupAccess
 import com.splitapp.group.GroupMember
 import com.splitapp.group.GroupMemberDirectory
 import com.splitapp.group.GroupRepository
-import org.springframework.data.domain.PageRequest
+import com.splitapp.group.MemberRef
+import com.splitapp.group.requireCanChange
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -134,13 +139,3 @@ class ExpenseService(
 }
 
 internal fun SplitPart.toExpensePart(expenseId: Long) = ExpensePart(expenseId, memberId, paid, owed, splitValue)
-
-// Who may edit or delete a money record: the person who added it, or a group owner/admin.
-internal fun requireCanChange(createdByMember: Long, me: GroupMember) {
-    if (createdByMember != me.id && !me.canManage) {
-        throw ForbiddenException("Only the person who added this or a group admin can change it")
-    }
-}
-
-internal fun pageRequest(page: Int, size: Int): PageRequest =
-    PageRequest.of(page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE))

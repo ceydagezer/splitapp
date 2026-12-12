@@ -4,8 +4,8 @@ A shared-living app for housemates, families, couples and travel groups: groups 
 shared expenses and bills, tasks, shopping lists — and an interactive virtual home.
 
 > **Status (2026-12-12):** Backend phase 1 is done (accounts, sessions, profiles, groups), and so is the money
-> part of phase 2: shared expenses, payments, balances, debt simplification and recurring bills. Tasks,
-> shopping, the Android app and Play Store release are **not built yet**. See [LEARNING.md](LEARNING.md) for what
+> part of phase 2 (shared expenses, payments, balances, debt simplification, recurring bills) and household
+> tasks with rotating chores. The shopping list, the Android app and Play Store release are **not built yet**. See [LEARNING.md](LEARNING.md) for what
 > exists and why.
 
 ```
@@ -65,6 +65,8 @@ Errors always look like `{"error": "message"}`.
 | Payments | `POST/GET /groups/{id}/settlements` · `DELETE /groups/{id}/settlements/{settlementId}` |
 | Balances | `GET /groups/{id}/balances` (everyone's net + the fewest payments that settle the group) |
 | Recurring bills | `POST/GET /groups/{id}/bills` · `GET/PUT/DELETE /groups/{id}/bills/{billId}` · `POST /groups/{id}/bills/{billId}/pause\|resume` |
+| Tasks | `POST/GET /groups/{id}/tasks` (`?status=OPEN\|DONE\|MISSED&mine=true`) · `GET/PUT/DELETE /groups/{id}/tasks/{taskId}` · `POST /groups/{id}/tasks/{taskId}/complete\|reopen` · `GET /groups/{id}/tasks/stats?days=30` |
+| Chores (rotating) | `POST/GET /groups/{id}/chores` · `GET/PUT/DELETE /groups/{id}/chores/{choreId}` · `POST /groups/{id}/chores/{choreId}/pause\|resume` |
 
 Money is always an integer in the currency's minor unit: **125.50 TL is sent and received as `12550`**.
 Example expense (Ceyda paid 300.00 TL for three people, split equally):
@@ -83,6 +85,9 @@ hour (then `429`); 100 recurring bills per group.
 
 A recurring bill takes the same fields plus `"frequency":"WEEKLY|MONTHLY|YEARLY"`, `"startDate"` and an optional
 `"endDate"`. The server turns every due occurrence into a normal expense (on creation and in an hourly background run).
+
+A chore (`{"title":"Trash","frequency":"DAILY|WEEKLY|MONTHLY","startDate":"2027-01-04","rotation":[1,2,3]}`) works the
+same way, but creates a task for whoever's turn it is; a task still open when the next one is due becomes `MISSED`.
 
 ## Configuration
 

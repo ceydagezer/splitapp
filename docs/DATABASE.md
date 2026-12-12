@@ -11,6 +11,7 @@ Hibernate sadece kontrol eder (`ddl-auto: validate`). Uygulanmış bir migration
 | `V4__create_groups.sql` | `groups`, `group_members`, `group_invites` |
 | `V5__create_expenses_and_settlements.sql` | `expenses`, `expense_parts`, `settlements` |
 | `V6__create_recurring_bills.sql` | `recurring_bills`, `recurring_bill_parts`, `expenses`'a `recurring_bill_id` + `bill_occurrence` |
+| `V7__create_tasks_and_chores.sql` | `chores`, `chore_rotation`, `tasks` |
 
 ## İlişkiler
 
@@ -28,6 +29,9 @@ groups 1──* settlements          (ON DELETE CASCADE)
 groups 1──* recurring_bills      (ON DELETE CASCADE)
 recurring_bills 1──* recurring_bill_parts (ON DELETE CASCADE)
 recurring_bills 1──* expenses    (ON DELETE SET NULL: fatura silinince oluşmuş harcamalar kalır)
+groups 1──* tasks / chores       (ON DELETE CASCADE)
+chores 1──* chore_rotation       (ON DELETE CASCADE)
+chores 1──* tasks                (ON DELETE SET NULL: geçmiş ve puan tablosu kalır)
 ```
 
 Para tutan sütunlar ve kişiye işaret eden sütunlar hakkında iki kural:
@@ -105,6 +109,21 @@ Kısmi indeks `(next_due_on) WHERE paused_reason IS NULL`: saatlik çalışmanı
 Faturanın kişi başı satırları, `expense_parts` ile aynı sütunlar (`paid`, `owed`, `split_value`).
 Her tekrarda olduğu gibi `expense_parts`'a kopyalanır. `UNIQUE (bill_id, member_id)`.
 
+## tasks
+Yapılacak bir iş. `group_id`, `title` (≤100), `note` (≤500), `assignee_member` (NULL = herkes yapabilir), `due_on`
+(NULL = tarihsiz), `status` (OPEN, DONE, MISSED), `completed_by_member`, `completed_at`, `chore_id` + `chore_occurrence`
+(göreve dönüşmüşse), `created_by_member`, `created_at`.
+Kısıtlar: `UNIQUE (chore_id, chore_occurrence)` (bir tekrar en fazla bir görev olur); CHECK: durum DONE ise kimin
+ve ne zaman yaptığı dolu, değilse ikisi de boş.
+
+## chores
+Sırayla yapılan tekrarlayan iş. `title`, `note`, `frequency` (DAILY/WEEKLY/MONTHLY), `start_date`, `time_zone`,
+`occurrences_created`, `next_due_on`, `next_turn` (sıradaki kişinin `chore_rotation` içindeki konumu), `paused`,
+`created_by_member`, `created_at`, `updated_at`.
+
+## chore_rotation
+Sıra: `chore_id`, `position` (0, 1, 2...), `member_id`. `UNIQUE (chore_id, position)` ve `UNIQUE (chore_id, member_id)`.
+
 ## settlements
 İki üye arasındaki ödeme ("Ali, Ayşe'ye 150 TL ödedi"). `group_id`, `from_member`, `to_member`, `amount` (CHECK > 0),
 `currency`, `paid_on`, `note` (≤200), `created_by_member`, `created_at`. CHECK: `from_member <> to_member`.
@@ -113,5 +132,5 @@ Her tekrarda olduğu gibi `expense_parts`'a kopyalanır. `UNIQUE (bill_id, membe
 `net = Σpaid − Σowed + Σgönderilen − Σalınan` (üç `SUM ... GROUP BY` sorgusu).
 
 ## Planlanan (henüz yok)
-Görevler, alışveriş listesi ve envanter, bildirim cihaz kayıtları (FCM), dosya ekleri
+Alışveriş listesi ve envanter, bildirim cihaz kayıtları (FCM), dosya ekleri
 (fiş/dekont), engelleme ve içerik raporlama.

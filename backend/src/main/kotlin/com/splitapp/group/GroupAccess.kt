@@ -27,3 +27,11 @@ class GroupAccess(private val memberRepository: GroupMemberRepository) {
             if (it.role != GroupRole.OWNER) throw ForbiddenException("Only the group owner can do this")
         }
 }
+
+// Who may edit or delete something a member added to the group (an expense, a payment, a task...):
+// the person who added it, or a group owner/admin.
+fun requireCanChange(createdByMember: Long, me: GroupMember) {
+    if (createdByMember != me.id && !me.canManage) {
+        throw ForbiddenException("Only the person who added this or a group admin can change it")
+    }
+}

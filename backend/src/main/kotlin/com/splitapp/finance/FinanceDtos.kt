@@ -1,6 +1,7 @@
 package com.splitapp.finance
 
 import com.splitapp.group.MAX_GROUP_MEMBERS
+import com.splitapp.group.MemberRef
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
@@ -94,8 +95,6 @@ class BillRequest(
 
 // --- responses ---
 
-data class MemberRef(val memberId: Long, val name: String)
-
 data class PaidLine(val memberId: Long, val name: String, val amount: Long)
 
 // `value` is what was typed for this person (see SplitPartInput); 1 for EQUAL.
@@ -177,9 +176,6 @@ data class BalancesResponse(
     val suggestedPayments: List<TransferLine>,
 )
 
-data class PageResponse<T>(val items: List<T>, val page: Int, val hasMore: Boolean)
-
 // 1 billion in major units (1,000,000,000.00 TL). Keeps all sums far away from Long overflow.
 const val MAX_AMOUNT = 100_000_000_000L
 const val AMOUNT_MESSAGE = "Amount must be between 0.01 and 1,000,000,000"
-const val MAX_PAGE_SIZE = 100

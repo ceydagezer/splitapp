@@ -20,6 +20,13 @@ class GroupMemberDirectory(
     }
 }
 
+// A person inside a group, as other modules show them: "paid by Ceyda", "assigned to Ali".
+data class MemberRef(val memberId: Long, val name: String)
+
+// Published whenever a membership stops being active: leaving, being removed, or deleting the account.
+// Runs inside that transaction (plain @EventListener), so listeners' changes commit or roll back with it.
+data class MemberDeactivatedEvent(val groupId: Long, val memberId: Long)
+
 // Lets other modules veto a member leaving a group, without the group module knowing about them.
 // Example: the finance module says "settle your debts first". GroupService receives every bean
 // that implements this interface and asks each one before letting someone leave.

@@ -7,6 +7,7 @@ import com.splitapp.group.GroupMember
 import com.splitapp.group.GroupMemberDirectory
 import com.splitapp.group.GroupMemberRepository
 import com.splitapp.group.GroupRepository
+import com.splitapp.group.MemberRef
 import com.splitapp.group.MemberStatus
 import com.splitapp.group.MembershipExitCheck
 import org.springframework.stereotype.Component

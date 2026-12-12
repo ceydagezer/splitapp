@@ -7,6 +7,8 @@ import com.splitapp.group.GroupAccess
 import com.splitapp.group.GroupMemberDirectory
 import com.splitapp.group.GroupMemberRepository
 import com.splitapp.group.GroupRepository
+import com.splitapp.group.MemberRef
+import com.splitapp.group.requireCanChange
 import com.splitapp.user.UserRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -212,6 +214,7 @@ class BillService(
 
     companion object {
         const val MAX_DAYS_IN_PAST = 31L
+        const val MAX_BILLS_PER_GROUP = 100
     }
 }
 

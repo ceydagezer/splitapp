@@ -43,21 +43,6 @@ class BillFlowTest(
         clock.now = Instant.parse(instant)
     }
 
-    private inner class House {
-        val ceyda = newUser("Ceyda")
-        val ali = newUser("Ali")
-        val ayse = newUser("Ayşe")
-        val groupId = ceyda.createGroup("Kadıköy evi").also { id ->
-            ali.join(ceyda, id)
-            ayse.join(ceyda, id)
-        }
-        val c = ceyda.memberIdOf(groupId, ceyda.id)
-        val a = ceyda.memberIdOf(groupId, ali.id)
-        val y = ceyda.memberIdOf(groupId, ayse.id)
-        val bills = "/groups/$groupId/bills"
-        val expenses = "/groups/$groupId/expenses"
-    }
-
     private fun bill(
         payer: Long,
         sharers: List<Long>,
